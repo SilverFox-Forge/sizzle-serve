@@ -1,0 +1,16 @@
+{
+  "name": "Sizzle & Serve",
+  "short_name": "Sizzle",
+  "description": "A fast-paced cooking and serving game with four restaurants.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ff6a3d",
+  "theme_color": "#ff6a3d",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
