@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>People gallery</title>
+<style>
+  body { margin: 0; padding: 12px; background: #e9dcc6; font: 11px system-ui, sans-serif; color: #5a3a22; }
+  #g { display: grid; grid-template-columns: repeat(auto-fill, 140px); gap: 10px; }
+  .cell { position: relative; width: 140px; height: 233px; background: linear-gradient(#f6ead6, #ecd9bb); border-radius: 6px; overflow: hidden; }
+  .cell svg { width: 140px; height: 233px; display: block; }
+  .cell::after { content: ''; position: absolute; left: 0; right: 0; top: 82.5%; bottom: 0; background: linear-gradient(#a86a3c, #7a4524); border-top: 3px solid #c98b55; }
+  .cell span { position: absolute; left: 4px; bottom: 4px; z-index: 2; color: #fff; }
+</style></head>
+<body><div id="g"></div>
+<script type="module">
+const Z = +new URLSearchParams(location.search).get("z") || 1; const ONLY = new URLSearchParams(location.search).get("only");
+document.documentElement.style.zoom = Z;
+import { PEOPLE_DEFS, customerLook, customer } from '../js/people.js';
+document.body.insertAdjacentHTML('afterbegin', PEOPLE_DEFS);
+const moods = ['happy', 'ok', 'mad', 'love'];
+const items = [];
+for (let i = 0; i < 16; i++) items.push([1000 + i * 7919, moods[i % 4], {}]);
+items.push([42, 'happy', { vip: true }], [77, 'love', { vip: true }], [5, 'happy', { type: 'kid' }], [9, 'mad', { type: 'kid' }],
+  [123, 'ok', { type: 'critic' }], [321, 'mad', { type: 'critic' }], [11, 'happy', { hat: 'santa' }], [1000 + 3 * 7919, 'love', { hat: 'santa', type: 'kid' }],
+  [555, 'ok', { type: 'kid' }], [808, 'love', { type: 'kid', vip: true }], [31337, 'happy', { type: 'critic', hat: 'santa' }], [2024, 'mad', { vip: true, hat: 'santa' }]);
+const g = document.getElementById('g');
+let max = 0;
+for (const [seed, mood, o] of (ONLY ? items.slice(...ONLY.split("-").map(Number)) : items)) {
+  const L = customerLook(seed);
+  const s = customer(L, mood, o);
+  max = Math.max(max, s.length);
+  g.insertAdjacentHTML('beforeend', `<div class="cell">${s}<span>${seed} ${mood} ${o.vip ? 'vip ' : ''}${o.type || ''} ${o.hat || ''} h${L.hairStyle}</span></div>`);
+}
+document.title = 'max ' + max;
+g.insertAdjacentHTML('beforeend', `<div>max svg ${max} bytes</div>`);
+</script></body></html>

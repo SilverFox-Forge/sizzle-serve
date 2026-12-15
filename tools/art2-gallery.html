@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>art2 gallery</title>
+<style>body{margin:6px;font:10px sans-serif;background:#cfe3f0}.row{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;align-items:flex-end}
+.c{width:90px;text-align:center;background:#f4efe6;border-radius:6px;padding:2px}.c svg{width:90px;height:90px;display:block}h3{margin:4px 0 2px}.big svg{width:auto;height:auto}.ap{margin-right:6px;text-align:center}</style>
+<div id="o"></div>
+<script type="module">
+import { DEFS, EXTRA_DEFS, svg } from '../js/art.js';
+import { ART2, APPLIANCE2 } from '../js/art2.js';
+document.body.insertAdjacentHTML('afterbegin', DEFS + EXTRA_DEFS);
+const TOPS = { hotdog: ['sausage','ketchup','mustard','onions','relish'], taco: ['beef','cheese','salsa','guac'], breakfast: ['butter','syrup','blueberry','banana'], icecream: ['vanilla','choco','straw','sauce'] };
+const only = new URLSearchParams(location.search).get('r');
+const cell = (inner, l) => `<div class="c">${svg(inner)}${l}</div>`;
+let h = '';
+for (const [rid, A] of Object.entries(ART2)) {
+  if (only && only !== rid) continue;
+  const T = TOPS[rid];
+  h += `<h3>${rid}</h3><div class="row">`;
+  h += cell(A.main('cook', 0), 'm0') + cell(A.main('cook', .5), 'm.5') + cell(A.main('cook', .85), 'm.85') + cell(A.main('ready', 1), 'ready') + cell(A.main('burnt', 1), 'burnt');
+  h += cell(A.side('cook', 0), 's0') + cell(A.side('cook', .6), 's.6') + cell(A.side('ready', 1), 'sready') + cell(A.side('burnt', 1), 'sburnt') + cell(A.sideItem(), 'sideItem');
+  h += `</div><div class="row">`;
+  h += cell(A.product([]), '[]');
+  for (const t of T) h += cell(A.product([t]), t);
+  h += cell(A.product(T), 'all') + cell(A.product(T.slice(0, 2)), 'first2') + cell(A.product(T.slice().reverse()), 'rev');
+  h += cell(A.drink(.5, false), 'drink.5') + cell(A.drink(1, true), 'ready');
+  h += `</div><div class="row">`;
+  for (const [k, f] of Object.entries(A.ing)) h += cell(f(), 'ing ' + k);
+  h += `</div><div class="row big"><div class="ap">${APPLIANCE2[rid].main().replace("<svg ","<svg width=226 height=180 ")}main</div><div class="ap">${APPLIANCE2[rid].side().replace("<svg ","<svg width=158 height=110 ")}side</div></div>`;
+}
+o.innerHTML = h;
+</script>

@@ -1,14 +1,15 @@
 // Save data lives in localStorage on the device. Backup codes let it be moved or restored.
-import { RESTAURANTS, LEVELS_PER, ACHIEVEMENTS } from './data.js';
+import { RESTAURANTS, LEVELS_PER, ACHIEVEMENTS, xpForLevel } from './data.js';
 
 const KEY = 'sizzle-serve-save';
 
 function fresh() {
   const rest = {};
-  for (const r of RESTAURANTS) rest[r.id] = { open: !r.unlock, stars: Array(LEVELS_PER).fill(0), upg: {} };
+  for (const r of RESTAURANTS) rest[r.id] = { open: !r.unlock, stars: Array(LEVELS_PER).fill(0), upg: {}, rushBest: 0 };
   return {
-    v: 1, coins: 0, rest, ach: {},
-    stats: { served: 0, lost: 0, bestCombo: 0, vip: 0, won: 0, flawless: 0, earned: 0, played: 0 },
+    v: 1, coins: 0, gems: 5, player: { level: 1, xp: 0 }, rest, ach: {},
+    stats: { served: 0, lost: 0, bestCombo: 0, vip: 0, won: 0, flawless: 0, earned: 0, played: 0, critics: 0 },
+    wheel: { last: '' },
     daily: { last: '', streak: 0 },
     settings: { sound: true, music: true, tips: true },
     seenIntro: false,
@@ -68,7 +69,7 @@ export function checkAchievements() {
     if (S.ach[a.id]) continue;
     let ok = false;
     try { ok = !!a.test(S, st); } catch { ok = false; }
-    if (ok) { S.ach[a.id] = true; S.coins += a.reward; got.push(a); }
+    if (ok) { S.ach[a.id] = true; S.coins += a.reward; S.gems += a.gems || 0; got.push(a); }
   }
   if (got.length) save();
   return got;
@@ -84,3 +85,19 @@ export function dailyAvailable() {
   const streak = S.daily.last === yesterday ? S.daily.streak : 0;
   return { day: streak % 7, streak };
 }
+
+// XP: returns the list of level-ups reached ({ level, coins, gems }), rewards already paid.
+export function addXP(amount) {
+  const ups = [];
+  S.player.xp += Math.round(amount);
+  while (S.player.xp >= xpForLevel(S.player.level)) {
+    S.player.xp -= xpForLevel(S.player.level);
+    S.player.level++;
+    const reward = { level: S.player.level, coins: 100 * S.player.level, gems: 2 + Math.floor(S.player.level / 5) };
+    S.coins += reward.coins; S.gems += reward.gems;
+    ups.push(reward);
+  }
+  save();
+  return ups;
+}
+export const wheelAvailable = () => S.wheel.last !== today();

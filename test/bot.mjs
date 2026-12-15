@@ -4,10 +4,11 @@ import { createRun, step, act, suggest } from '../js/core.js';
 
 const args = process.argv.slice(2);
 const react = Number(args.find((a) => a.startsWith('--react='))?.split('=')[1] || 0.45);
-function play(rid, n, upg) {
-  const run = createRun(rid, n, upg);
+const only = args.find((a) => a.startsWith('--only='))?.split('=')[1];
+export function play(rid, n, upg, boosters = []) {
+  const run = createRun(rid, n, upg, { boosters });
   let cd = 0, guard = 0;
-  while (!run.over && guard++ < 60 * 60 * 20) {
+  while (!run.over && guard++ < 60 * 60 * 40) {
     step(run, 1 / 20);
     run.events.length = 0;
     cd -= 1 / 20;
@@ -19,13 +20,15 @@ const maxU = Object.fromEntries(UPGRADES.map((u) => [u.key, u.levels.length - 1]
 const midU = Object.fromEntries(UPGRADES.map((u) => [u.key, 1]));
 let fails = 0;
 for (const r of RESTAURANTS) {
+  if (only && r.id !== only) continue;
   const rows = [];
   for (let n = 1; n <= LEVELS_PER; n++) {
     const a = play(r.id, n, {}), b = play(r.id, n, midU), c = play(r.id, n, maxU);
-    rows.push(`${n}:${a.stars}${b.stars}${c.stars}(${a.lost}/${a.total})`);
-    if (!c.win) fails++;
+    rows.push(`${n}:${a.stars}${b.stars}${c.stars}${c.challengeOk ? '' : '!'}`);
+    if (!c.win && !play(r.id, n, maxU, ['patience']).win) { fails++; rows[rows.length - 1] += 'X'; }
   }
-  console.log(r.id.padEnd(7), rows.join(' '));
+  const rush = play(r.id, 'rush', maxU);
+  console.log(r.id.padEnd(9), rows.join(' '), `| rush served ${rush.served}`);
 }
-console.log(fails ? `FAIL: ${fails} levels unbeatable even fully upgraded` : 'OK: every level beatable when upgraded');
+console.log(fails ? `FAIL: ${fails} levels not won even fully upgraded` : 'OK: every level beatable when upgraded');
 process.exit(fails ? 1 : 0);

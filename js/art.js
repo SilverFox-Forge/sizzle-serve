@@ -208,6 +208,7 @@ function lemonade(p, ready) {
   return s;
 }
 const ingPizza = {
+  bun: () => `${shadow(50, 86, 34)}<ellipse cx="50" cy="58" rx="36" ry="24" fill="#f4e3c0" ${S}/><ellipse cx="44" cy="50" rx="14" ry="7" fill="#fff" opacity=".5"/><circle cx="60" cy="62" r="2" fill="#d9c49a"/><circle cx="38" cy="64" r="1.6" fill="#d9c49a"/>`,
   mush: () => `${shadow(50, 86, 28)}<path d="M16 54 Q16 20 50 20 Q84 20 84 54 Z" fill="#c9a27a" ${S}/><path d="M38 54 L36 82 Q50 88 64 82 L62 54 Z" fill="#efe0c8" ${S}/><circle cx="36" cy="38" r="5" fill="#e3c6a2"/><circle cx="60" cy="32" r="4" fill="#e3c6a2"/>`,
   olive: () => `${shadow(50, 86, 30)}<ellipse cx="36" cy="58" rx="16" ry="20" fill="#2f2f2f" ${S}/><ellipse cx="36" cy="58" rx="5" ry="6" fill="#d8432b"/><ellipse cx="64" cy="50" rx="16" ry="20" fill="#3a5a2a" ${S}/><ellipse cx="64" cy="50" rx="5" ry="6" fill="#d8432b"/>${shine(30, 48, 4, 3)}`,
   pepper: () => `${shadow(50, 86, 30)}<path d="M22 34 Q30 86 80 76 Q46 66 36 30 Z" fill="#e62a1e" ${S}/><path d="M22 34 Q26 22 36 30 Q30 18 40 14" fill="none" stroke="#4f9a2e" stroke-width="5" stroke-linecap="round"/>${shine(36, 50, 4, 8)}`,
@@ -286,7 +287,7 @@ export const ART = {
     ing: ingBakery,
   },
   pizza: {
-    main: (st, t) => pizza([], st === 'ready' ? 1 : t * 0.9, st === 'burnt'),
+    main: (st, t, tops = []) => pizza(tops || [], st === 'ready' ? 1 : t * 0.9, st === 'burnt'),
     product: (tops) => pizza(tops),
     side: (st, t) => pastaPot(st, t),
     sideItem: () => pastaPot('ready', 1),
@@ -434,8 +435,8 @@ export function applianceSide(rid, w = 158, h = 110) {
     <rect x="8" y="84" width="${w - 16}" height="18" rx="6" fill="${rid === 'sushi' ? '#c7a76a' : '#3f9b4e'}"/>${knob(28, 93, '#fff')}${knob(w - 28, 93, '#fff')}`);
 }
 
-export function applianceDrink(rid, w = 166, h = 180) {
-  const col = { burger: ['#ff5a4a', '#c92f2a'], bakery: ['#9c6b4a', '#6b4329'], pizza: ['#ffd84a', '#e0a800'], sushi: ['#7ccf8a', '#3f9b4e'] }[rid];
+export function applianceDrink(rid, w = 166, h = 180, colors) {
+  const col = colors || { burger: ['#ff5a4a', '#c92f2a'], bakery: ['#9c6b4a', '#6b4329'], pizza: ['#ffd84a', '#e0a800'], sushi: ['#7ccf8a', '#3f9b4e'] }[rid] || ['#7fb6ff', '#3d6fd0'];
   return sv(w, h, `<defs><linearGradient id="gDisp${rid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col[1]}"/><stop offset=".45" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
     <rect x="0" y="0" width="${w}" height="${h}" rx="14" fill="url(#gSteel)"/>
     <rect x="6" y="6" width="${w - 12}" height="58" rx="10" fill="url(#gDisp${rid})"/>
@@ -471,3 +472,55 @@ export const EXTRA_DEFS = `<svg ${NS} width="0" height="0" style="position:absol
   <linearGradient id="gShirt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
   <radialGradient id="gFace" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></radialGradient>
 </defs></svg>`;
+
+// ====================================================================== WORLD + UI ART
+export const gem = () => svg(`<path d="M50 90 L12 40 L28 16 L72 16 L88 40 Z" fill="#3fd0ff" ${S}/><path d="M12 40 L88 40 M28 16 L40 40 L50 90 L60 40 L72 16 M40 40 L50 16 L60 40" fill="none" stroke="#1d8fd0" stroke-width="2"/><path d="M28 16 L40 40 L12 40 Z" fill="#9cecff"/><path d="M50 16 L60 40 L40 40 Z" fill="#c9f6ff"/>`);
+export function coinPile(n = 3) {
+  let s = '';
+  const k = Math.min(6, Math.max(2, n));
+  for (let i = 0; i < k; i++) s += `<ellipse cx="${30 + (i % 3) * 20}" cy="${78 - Math.floor(i / 3) * 14 - (i % 2) * 4}" rx="16" ry="7" fill="url(#gCoin)" ${S}/><ellipse cx="${30 + (i % 3) * 20}" cy="${76 - Math.floor(i / 3) * 14 - (i % 2) * 4}" rx="9" ry="3" fill="none" stroke="#c98612" stroke-width="1.5"/>`;
+  return svg(shadow(50, 86, 38) + s);
+}
+export const tree = (c = '#4fae4a') => svg(`<ellipse cx="50" cy="94" rx="24" ry="5" fill="rgba(0,0,0,.18)"/><rect x="45" y="58" width="10" height="36" rx="3" fill="#8a5a32"/><circle cx="50" cy="42" r="28" fill="${c}"/><circle cx="34" cy="52" r="18" fill="${c}"/><circle cx="66" cy="52" r="18" fill="${c}"/><circle cx="42" cy="32" r="10" fill="#fff" opacity=".18"/>`);
+export const pine = (snow) => svg(`<ellipse cx="50" cy="94" rx="22" ry="5" fill="rgba(0,0,0,.18)"/><rect x="45" y="76" width="10" height="18" fill="#7a4a2a"/><path d="M50 8 L80 50 L66 50 L86 78 L14 78 L34 50 L20 50 Z" fill="#2f8a4a"/>${snow ? '<path d="M50 8 L62 25 Q50 30 38 25 Z M34 50 L66 50 Q50 58 34 50 Z" fill="#fff"/>' : ''}`);
+export function house(c1, c2, snow) {
+  return svg(`<ellipse cx="50" cy="95" rx="42" ry="5" fill="rgba(0,0,0,.18)"/><rect x="14" y="44" width="72" height="50" fill="${c1}"/><path d="M6 48 L50 12 L94 48 Z" fill="${c2}"/>${snow ? '<path d="M6 48 L50 12 L94 48 L84 48 L50 22 L16 48 Z" fill="#fff"/>' : ''}<rect x="42" y="66" width="16" height="28" rx="2" fill="#7a4a2a"/><rect x="22" y="56" width="14" height="14" rx="2" fill="#bfe6ff" stroke="#fff" stroke-width="2"/><rect x="64" y="56" width="14" height="14" rx="2" fill="#bfe6ff" stroke="#fff" stroke-width="2"/>`);
+}
+// A restaurant building for the world map. food = inner svg markup of its signature dish.
+export function building(r, food, locked, snow) {
+  const w = r.theme.wall, a = r.theme.b, acc = r.theme.accent;
+  let stripes = '';
+  for (let x = 20; x < 220; x += 28) stripes += `<path d="M${x} 118 h14 v20 q-7 8 -14 0 Z" fill="#fff"/>`;
+  return `<svg ${NS} viewBox="0 0 240 260">
+    <ellipse cx="120" cy="252" rx="116" ry="9" fill="rgba(0,0,0,.22)"/>
+    <rect x="14" y="110" width="212" height="142" rx="6" fill="${w}"/>
+    <rect x="14" y="110" width="212" height="142" rx="6" fill="url(#gWood)" opacity=".35"/>
+    <rect x="8" y="96" width="224" height="24" rx="6" fill="${a}"/>
+    <path d="M14 118 H226 V138 H14 Z" fill="${a}"/>${stripes}
+    <rect x="30" y="150" width="70" height="60" rx="6" fill="#9fd5f5" stroke="#fff" stroke-width="5"/>
+    <rect x="30" y="150" width="70" height="60" rx="6" fill="url(#gGlass)"/>
+    <rect x="140" y="150" width="56" height="102" rx="6" fill="#7a4a2a" stroke="#fff" stroke-width="4"/>
+    <circle cx="186" cy="204" r="4" fill="#ffcf2e"/>
+    <rect x="0" y="244" width="240" height="10" rx="3" fill="#cfc4b6"/>
+    ${snow ? '<path d="M8 96 Q60 86 120 92 Q180 86 232 96 L232 102 L8 102 Z" fill="#fff"/>' : ''}
+    <rect x="70" y="40" width="100" height="60" rx="14" fill="${acc}" stroke="#fff" stroke-width="5"/>
+    <g transform="translate(74 10) scale(.92)">${food}</g>
+    ${locked ? '<rect x="0" y="0" width="240" height="260" fill="rgba(40,40,50,.45)"/>' : ''}
+  </svg>`;
+}
+export function wheel(segs) {
+  const cols = ['#ff6b5a', '#ffd23c', '#5ec2ff', '#7be08f', '#ff8cc0', '#b388ff', '#ffb02e', '#3fd0ff'];
+  const n = segs.length; let s = '';
+  segs.forEach((g, i) => {
+    const a0 = (i / n) * Math.PI * 2 - Math.PI / 2, a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
+    const p = (a) => `${100 + 92 * Math.cos(a)} ${100 + 92 * Math.sin(a)}`;
+    s += `<path d="M100 100 L${p(a0)} A92 92 0 0 1 ${p(a1)} Z" fill="${cols[i % cols.length]}" stroke="#fff" stroke-width="3"/>`;
+    const am = (a0 + a1) / 2;
+    s += `<g transform="translate(${100 + 62 * Math.cos(am)} ${100 + 62 * Math.sin(am)}) rotate(${(am * 180) / Math.PI + 90})"><text text-anchor="middle" y="6" font-family="Fredoka, sans-serif" font-weight="700" font-size="17" fill="#3b2416">${g[0]}</text><text text-anchor="middle" y="24" font-size="14">${g[1] === 'gems' ? '💎' : '🪙'}</text></g>`;
+  });
+  return svg(`<circle cx="100" cy="100" r="98" fill="#4a2c1a"/>${s}<circle cx="100" cy="100" r="16" fill="#ffd23c" stroke="#fff" stroke-width="4"/>`, '0 0 200 200');
+}
+// Interior decor pieces
+export const lamp = () => svg(`<path d="M50 0 V30" stroke="#333" stroke-width="2"/><path d="M28 52 Q28 30 50 30 Q72 30 72 52 Z" fill="#2c3e50"/><ellipse cx="50" cy="54" rx="10" ry="5" fill="#fff3a0"/><path d="M30 56 L10 100 L90 100 L70 56 Z" fill="#fff3a0" opacity=".18"/>`);
+export const frame = (inner) => svg(`<rect x="8" y="8" width="84" height="84" rx="4" fill="#a8703f"/><rect x="16" y="16" width="68" height="68" fill="#fffbe8"/><g transform="translate(22 22) scale(.56)">${inner}</g>`);
+export const lights = (w = 1000) => `<svg ${NS} viewBox="0 0 ${w} 40" preserveAspectRatio="none"><path d="M0 6 Q${w / 8} 30 ${w / 4} 6 T${w / 2} 6 T${(w * 3) / 4} 6 T${w} 6" fill="none" stroke="#2f5a2f" stroke-width="2.5"/>${Array.from({ length: 24 }, (_, i) => { const x = (i + 0.5) * (w / 24); const y = 6 + 18 * Math.abs(Math.sin(((i + 0.5) / 24) * Math.PI * 4)); return `<circle class="bulb" style="animation-delay:${(i % 4) * 0.25}s" cx="${x}" cy="${y + 6}" r="5" fill="${['#ff4a4a', '#ffd23c', '#4fc3f7', '#7be08f'][i % 4]}"/>`; }).join('')}</svg>`;

@@ -1,8 +1,12 @@
-import { RESTAURANTS, LEVELS_PER, UPGRADES, ACHIEVEMENTS, DAILY, getRest, levelConfig, upgradeCost } from './data.js';
-import { createRun, step, act, suggest, demand, plateKey } from './core.js';
-import { S, load, save, reset, totalStars, restStars, levelsWon, exportCode, importCode, checkAchievements, dailyAvailable, today } from './save.js';
+import { RESTAURANTS, LEVELS_PER, UPGRADES, ACHIEVEMENTS, DAILY, BOOSTERS, WHEEL, CHALLENGES, MAX_STARS, getRest, levelConfig, upgradeCost, xpForLevel } from './data.js';
+import { createRun, step, act, suggest, demand, plateKey, challengeOk, RUSH_LIVES } from './core.js';
+import { S, load, save, reset, totalStars, restStars, levelsWon, exportCode, importCode, checkAchievements, dailyAvailable, today, addXP, wheelAvailable } from './save.js';
 import { sfx, unlock, setSound, setMusic, startMusic, stopMusic } from './audio.js';
-import { ART, DEFS, EXTRA_DEFS, svg, coin, star, customer, customerLook, hashStr, plate as plateArt, bin, plant, tipjar, applianceMain, applianceSide, applianceDrink, nozzle, servingBoard, warmer, binPan } from './art.js';
+import { ART, DEFS, EXTRA_DEFS, svg, coin, star, plate as plateArt, bin, plant, tipjar, applianceMain, applianceSide, applianceDrink, nozzle, servingBoard, warmer, binPan, gem, coinPile, tree, pine, house, building, wheel as wheelArt, lamp, frame, lights } from './art.js';
+import { ART2, APPLIANCE2, DRINK_COLORS2 } from './art2.js';
+import { PEOPLE_DEFS, customer, customerLook } from './people.js';
+
+Object.assign(ART, ART2);
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -10,20 +14,23 @@ const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const params = new URLSearchParams(location.search);
 const W = 1000, H = 480;
 const SEAT_X = [268, 450, 632, 814];
+const FESTIVE = new Date().getMonth() === 11 || params.has('festive');
 
 const COIN = `<span class="ic">${coin()}</span>`;
+const GEM = `<span class="ic">${gem()}</span>`;
 const STAR = (on = true) => star(on);
 
 load();
 setSound(S.settings.sound);
 setMusic(S.settings.music);
-document.body.insertAdjacentHTML('afterbegin', DEFS + EXTRA_DEFS);
+document.body.insertAdjacentHTML('afterbegin', DEFS + EXTRA_DEFS + PEOPLE_DEFS);
 
 let current = 'title';
 let curRest = 'burger';
 
 // ---------- stage scaling: landscape always; rotated 90° when the phone is held upright ----------
 const app = $('#app'), stage = $('#stage');
+const FIT = { s: 1, portrait: false };
 function fit() {
   const cs = getComputedStyle(app);
   const aw = app.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -33,12 +40,18 @@ function fit() {
   const ox = (parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2;
   const oy = (parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / 2;
   stage.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px)) ${portrait ? 'rotate(90deg) ' : ''}scale(${s})`;
+  FIT.s = s; FIT.portrait = portrait;
 }
 addEventListener('resize', fit);
 addEventListener('orientationchange', () => setTimeout(fit, 200));
 fit();
+// Screen point -> stage coordinates (handles the rotated portrait mode).
+function toStage(cx, cy) {
+  const r = stage.getBoundingClientRect();
+  const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+  return FIT.portrait ? { x: dy / FIT.s + W / 2, y: -dx / FIT.s + H / 2 } : { x: dx / FIT.s + W / 2, y: dy / FIT.s + H / 2 };
+}
 
-// Audio needs a gesture on iOS.
 document.addEventListener('pointerdown', () => unlock(), { capture: true });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
@@ -78,39 +91,45 @@ function closeModal() {
 }
 function bind(root, map) {
   root.querySelectorAll('[data-go]').forEach((el) => {
-    el.addEventListener('click', (e) => { e.stopPropagation(); sfx.tap(); map[el.dataset.go]?.(el, e); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); if (root._dragged) return; sfx.tap(); map[el.dataset.go]?.(el, e); });
   });
 }
 function announceAchievements() {
   for (const a of checkAchievements()) {
     sfx.bell();
-    toast(`${a.icon} Achievement: <b>${a.name}</b> +${fmt(a.reward)} coins`);
+    toast(`${a.icon} Achievement: <b>${a.name}</b> +${fmt(a.reward)} coins${a.gems ? ` +${a.gems} gems` : ''}`);
   }
 }
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-const coinChip = () => `<span class="chip">${COIN} ${fmt(S.coins)}</span>`;
+const resChips = () => `<span class="chip">${COIN} ${fmt(S.coins)}</span><span class="chip gems">${GEM} ${fmt(S.gems)}</span>`;
+const levelChip = () => `<span class="chip lvlchip"><b>${S.player.level}</b><span class="xpbar"><i style="width:${Math.min(100, (S.player.xp / xpForLevel(S.player.level)) * 100)}%"></i></span></span>`;
 
 // Art helpers
 const productArt = (r, tops) => svg(ART[r.id].product(tops));
 const itemArt = (r, it) => (it.k === 's' ? svg(ART[r.id].sideItem()) : it.k === 'd' ? svg(ART[r.id].drink(1, true)) : productArt(r, it.tops));
 const ingArt = (r, id) => svg((ART[r.id].ing[id] || (() => ''))());
-function showcase(r) { // a nice fully-topped product for menus
-  const opt = r.board.toppings.map((t) => t.id);
-  const pick = { burger: ['patty', 'cheese', 'lettuce', 'tomato'], bakery: ['straw', 'choco', 'cherry', 'candy'], pizza: ['mush', 'olive', 'pepper', 'bacon'], sushi: ['salmon', 'avo', 'cuke', 'shrimp'] }[r.id] || opt;
+function showcase(r) {
+  const pick = r.board.toppings.map((t) => t.id).slice(0, 4);
+  if (r.id === 'burger') return productArt(r, ['patty', 'cheese', 'lettuce', 'tomato']);
+  if (r.id === 'hotdog') return productArt(r, ['sausage', 'ketchup', 'mustard', 'relish']);
   return productArt(r, pick);
 }
+const showcaseInner = (r) => showcase(r).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+const mainArt = (rid) => APPLIANCE2[rid]?.main() || applianceMain(rid);
+const sideArt = (rid) => APPLIANCE2[rid]?.side() || applianceSide(rid);
+const drinkArt = (rid) => applianceDrink(rid, 166, 180, DRINK_COLORS2[rid]);
+const drawCustomer = (c, mood) => customer(c.look, mood, { vip: c.vip, type: c.type, hat: FESTIVE ? 'santa' : null });
 
 // ============================ TITLE ============================
 function renderTitle() {
   const el = $('#scr-title');
-  const foods = [
-    [RESTAURANTS[0], 150, 150, 0], [RESTAURANTS[1], 10, 120, .4], [RESTAURANTS[2], 280, 110, .8], [RESTAURANTS[3], 140, 20, 1.2],
-  ];
+  const foods = [[RESTAURANTS[0], 150, 150, 0], [RESTAURANTS[1], 10, 120, .4], [RESTAURANTS[2], 280, 110, .8], [RESTAURANTS[3], 140, 20, 1.2]];
   el.innerHTML = `
     <div class="sunburst"></div>
-    <div class="t-top"><span class="chip">${COIN} ${fmt(S.coins)}</span><span class="chip"><span class="ic">${STAR()}</span> ${totalStars()}/${RESTAURANTS.length * LEVELS_PER * 3}</span></div>
-    <div class="t-logo"><h1>Sizzle <span>&</span><br>Serve</h1><p>Cook fast. Serve faster. Build a food empire!</p></div>
+    ${FESTIVE ? '<div class="snow"></div>' : ''}
+    <div class="t-top">${levelChip()}${resChips()}</div>
+    <div class="t-logo"><h1>Sizzle <span>&</span><br>Serve</h1><p>${FESTIVE ? '❄️ Winter Festival is on! ❄️' : 'Cook fast. Serve faster. Build a food empire!'}</p></div>
     <div class="t-menu">
       <button class="btn green" data-go="play" style="font-size:32px;min-height:72px">▶ PLAY</button>
       <div class="row">
@@ -126,39 +145,88 @@ function renderTitle() {
   bind(el, { play: openMap, ach: openAchievements, settings: openSettings });
 }
 
-// ============================ MAP ============================
+// ============================ WORLD MAP ============================
+const WORLD_W = 2700;
+const SPOTS = RESTAURANTS.map((_, i) => ({ x: 170 + i * 320, y: i % 2 ? 128 : 96 }));
+let worldX = null;
+
 function canUnlock(r) {
   if (!r.unlock) return true;
   return levelsWon(r.unlock.prev) >= r.unlock.level && S.coins >= r.unlock.cost;
 }
+
 function openMap() {
   const el = $('#scr-map');
+  const deco = [];
+  const rnd = (i) => ((Math.sin(i * 91.7) + 1) / 2);
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 71) % WORLD_W, y = 300 + rnd(i) * 140;
+    if (y < 330 || y > 380) deco.push(`<div class="wd" style="left:${x}px;top:${y - 60}px;width:${50 + rnd(i + 3) * 30}px;height:${50 + rnd(i + 3) * 30}px">${FESTIVE || rnd(i + 7) > 0.6 ? pine(FESTIVE) : tree(['#4fae4a', '#63c25a', '#3d9a46'][i % 3])}</div>`);
+  }
+  for (let i = 0; i < 9; i++) deco.push(`<div class="wd" style="left:${60 + i * 310}px;top:${i % 2 ? 150 : 168}px;width:64px;height:64px">${house(['#ffd9a8', '#c9e8ff', '#ffd0e4', '#e0f3c9'][i % 4], ['#d9482c', '#3d7bd9', '#c84a8a', '#3f9b4e'][i % 4], FESTIVE)}</div>`);
+  const firstLocked = RESTAURANTS.findIndex((r) => !S.rest[r.id].open);
   el.innerHTML = `
-    <div class="cloud" style="top:40px;animation-delay:-8s"></div><div class="cloud" style="top:90px;animation-delay:-26s;transform:scale(.7)"></div>
-    <div class="street"></div>
-    <div class="title-bar"><button class="iconbtn" data-go="back">◀</button><h2>Choose a restaurant</h2>${coinChip()}</div>
-    <div class="shops">${RESTAURANTS.map((r) => {
-      const open = S.rest[r.id].open;
-      let info = '';
-      if (!open) {
-        const prev = getRest(r.unlock.prev);
-        const need = Math.max(0, r.unlock.level - levelsWon(prev.id));
-        info = need
-          ? `<div class="lockinfo">🔒 Win ${need} more level${need > 1 ? 's' : ''} at ${prev.name}</div>`
-          : `<button class="btn green small unlockbtn" data-go="unlock" data-id="${r.id}" ${S.coins < r.unlock.cost ? 'disabled' : ''}>Open · ${fmt(r.unlock.cost)}</button>`;
-        if (need) info += `<div class="lockinfo" style="margin-top:4px">Then ${fmt(r.unlock.cost)} coins</div>`;
-      }
-      return `<button class="shopfront ${open ? '' : 'locked'}" data-go="${open ? 'rest' : 'lockedrest'}" data-id="${r.id}" style="--ra:${r.theme.b};--rw:${r.theme.wall}">
-        <div class="awning"></div>
-        <div class="sign">${r.name}<small>${r.tag}</small></div>
-        <div class="window"><div class="food">${showcase(r)}</div></div>
-        ${open ? `<div class="meta"><span><span class="ic">${STAR()}</span>${restStars(r.id)}/${LEVELS_PER * 3}</span><span>🏁 ${levelsWon(r.id)}/${LEVELS_PER}</span></div>` : info}
-      </button>`;
-    }).join('')}</div>`;
+    <div class="world" style="width:${WORLD_W}px">
+      <div class="sky"></div><div class="hills"></div><div class="ground ${FESTIVE ? 'snowy' : ''}"></div>
+      <svg class="road" viewBox="0 0 ${WORLD_W} 480" preserveAspectRatio="none"><path d="M-20 372 ${SPOTS.map((p, i) => `Q${p.x + 40} ${i % 2 ? 340 : 400} ${p.x + 160} 372`).join(' ')} L${WORLD_W + 20} 372" fill="none" stroke="#c9b79c" stroke-width="54" stroke-linecap="round"/><path d="M-20 372 ${SPOTS.map((p, i) => `Q${p.x + 40} ${i % 2 ? 340 : 400} ${p.x + 160} 372`).join(' ')} L${WORLD_W + 20} 372" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="20 22"/></svg>
+      ${deco.join('')}
+      <div class="cloud" style="top:20px;animation-duration:70s"></div><div class="cloud" style="top:60px;animation-delay:-30s;animation-duration:90s"></div>
+      ${RESTAURANTS.map((r, i) => {
+        const st = S.rest[r.id], p = SPOTS[i];
+        const open = st.open;
+        let tag;
+        if (open) tag = `<div class="bname">${r.name}</div><div class="bmeta"><span>${STAR()}${restStars(r.id)}/${LEVELS_PER * 3}</span></div>`;
+        else {
+          const prev = getRest(r.unlock.prev);
+          const need = Math.max(0, r.unlock.level - levelsWon(prev.id));
+          tag = `<div class="bname">${r.name}</div>` + (need
+            ? `<div class="block">🔒 Win ${need} more at ${prev.name}</div>`
+            : `<button class="btn green small" data-go="unlock" data-id="${r.id}" ${S.coins < r.unlock.cost ? 'disabled' : ''}>Open ${COIN}${fmt(r.unlock.cost)}</button>`);
+        }
+        return `<div class="bld ${open ? '' : 'locked'} ${i === firstLocked ? 'next' : ''}" style="left:${p.x}px;top:${p.y}px" data-go="${open ? 'rest' : 'lockedrest'}" data-id="${r.id}">
+          <div class="bart">${building(r, showcaseInner(r), !open, FESTIVE)}</div><div class="btag">${tag}</div></div>`;
+      }).join('')}
+      ${FESTIVE ? '<div class="snow"></div>' : ''}
+    </div>
+    <div class="map-hud">
+      <button class="iconbtn" data-go="back">◀</button>${levelChip()}
+      <div style="flex:1"></div>${resChips()}
+    </div>
+    <div class="map-side">
+      <button class="sidebtn ${wheelAvailable() ? 'glow' : ''}" data-go="wheel"><span>🎡</span>Spin</button>
+      <button class="sidebtn" data-go="ach"><span>🏆</span>Awards</button>
+      <button class="sidebtn" data-go="settings"><span>⚙️</span>Settings</button>
+    </div>
+    ${FESTIVE ? '<div class="event-banner">❄️ Winter Festival: Santa hats and snowy streets!</div>' : ''}`;
+  const world = $('.world', el);
+  const maxX = WORLD_W - W;
+  if (worldX == null) {
+    const lastOpen = RESTAURANTS.reduce((a, r, i) => (S.rest[r.id].open ? i : a), 0);
+    worldX = Math.max(0, Math.min(maxX, SPOTS[Math.min(lastOpen + 1, SPOTS.length - 1)].x - 600));
+  }
+  const setX = (x) => { worldX = Math.max(0, Math.min(maxX, x)); world.style.transform = `translateX(${-worldX}px)`; };
+  setX(worldX);
+  // drag to scroll
+  let drag = null;
+  el.onpointerdown = (e) => {
+    if (e.target.closest('.map-hud,.map-side')) return;
+    drag = { x: toStage(e.clientX, e.clientY).x, start: worldX, moved: false };
+    el._dragged = false;
+  };
+  el.onpointermove = (e) => {
+    if (!drag) return;
+    const dx = toStage(e.clientX, e.clientY).x - drag.x;
+    if (Math.abs(dx) > 8) { drag.moved = true; el._dragged = true; }
+    if (drag.moved) setX(drag.start - dx);
+  };
+  el.onpointerup = el.onpointercancel = () => { drag = null; setTimeout(() => { el._dragged = false; }, 30); };
   bind(el, {
     back: () => { renderTitle(); show('title'); },
     rest: (b) => openLevels(b.dataset.id),
     lockedrest: () => sfx.nope(),
+    wheel: openWheel,
+    ach: openAchievements,
+    settings: openSettings,
     unlock: (b) => {
       const r = getRest(b.dataset.id);
       if (!canUnlock(r)) return;
@@ -172,29 +240,39 @@ function openMap() {
 }
 
 // ============================ LEVELS ============================
-function openLevels(rid) {
+let levelPage = {};
+function openLevels(rid, page) {
   curRest = rid;
   const r = getRest(rid);
   const el = $('#scr-levels');
   theme(el, r);
   const st = S.rest[rid].stars;
   const firstOpen = st.findIndex((s) => s === 0);
+  if (page != null) levelPage[rid] = page;
+  const pg = levelPage[rid] ?? (firstOpen >= 20 ? 1 : 0);
+  const rushOpen = levelsWon(rid) >= 10;
   el.innerHTML = `
     <div class="sunburst" style="opacity:.6"></div>
-    <div class="title-bar"><button class="iconbtn" data-go="back">◀</button><h2>${r.name}</h2>${coinChip()}</div>
-    <div class="lv-grid">${st.map((s, i) => {
+    <div class="title-bar"><button class="iconbtn" data-go="back">◀</button><h2>${r.name}</h2>${resChips()}</div>
+    <div class="pages"><button class="pg ${pg === 0 ? 'on' : ''}" data-go="p0">Levels 1–20</button><button class="pg ${pg === 1 ? 'on' : ''}" data-go="p1">Levels 21–40</button></div>
+    <div class="lv-grid">${st.slice(pg * 20, pg * 20 + 20).map((s, j) => {
+      const i = pg * 20 + j;
       const locked = i > 0 && st[i - 1] === 0;
+      const ch = levelConfig(rid, i + 1).challenge;
       return `<button class="lv ${locked ? 'locked' : ''} ${i === firstOpen ? 'current' : ''}" data-go="${locked ? 'locked' : 'lv'}" data-n="${i + 1}">
-        ${locked ? '🔒' : i + 1}${locked ? '' : `<span class="st">${[1, 2, 3].map((k) => STAR(s >= k)).join('')}</span>`}</button>`;
+        ${locked ? '🔒' : i + 1}${ch && !locked ? `<span class="chdot">${CHALLENGES[ch.type].icon}</span>` : ''}${locked ? '' : `<span class="st">${[1, 2, 3].map((k) => STAR(s >= k)).join('')}</span>`}</button>`;
     }).join('')}</div>
     <div class="lv-foot">
       <span class="chip"><span class="ic">${STAR()}</span> ${restStars(rid)}/${LEVELS_PER * 3}</span>
-      <button class="btn" data-go="shop">🛠️ Kitchen upgrades</button>
-      ${firstOpen >= 0 ? `<button class="btn green" data-go="play">▶ Play level ${firstOpen + 1}</button>` : ''}
+      <button class="btn" data-go="shop">🛠️ Upgrades</button>
+      <button class="btn pink" data-go="rush" ${rushOpen ? '' : 'disabled'}>🔥 Rush${rushOpen ? ` · best ${S.rest[rid].rushBest || 0}` : ' (win 10)'}</button>
+      ${firstOpen >= 0 ? `<button class="btn green" data-go="play">▶ Level ${firstOpen + 1}</button>` : ''}
     </div>`;
   bind(el, {
     back: openMap,
+    p0: () => openLevels(rid, 0), p1: () => openLevels(rid, 1),
     shop: () => openShop(rid),
+    rush: () => preLevel(rid, 'rush'),
     play: () => preLevel(rid, firstOpen + 1),
     locked: () => { sfx.nope(); toast('Win the level before to unlock this one'); },
     lv: (b) => preLevel(rid, +b.dataset.n),
@@ -211,7 +289,7 @@ function openShop(rid) {
   const icon = (u) => u.key === 'main' ? svg(ART[rid].main('ready', 1)) : u.key === 'side' ? svg(ART[rid].sideItem()) : u.key === 'drink' ? svg(ART[rid].drink(1, true)) : u.key === 'board' ? plateArt() : u.key === 'decor' ? plant() : u.key === 'tips' ? tipjar() : u.icon;
   el.innerHTML = `
     <div class="sunburst" style="opacity:.6"></div>
-    <div class="title-bar"><button class="iconbtn" data-go="back">◀</button><h2>Kitchen upgrades</h2>${coinChip()}</div>
+    <div class="title-bar"><button class="iconbtn" data-go="back">◀</button><h2>Upgrades</h2>${resChips()}</div>
     <div class="upgrid">${UPGRADES.map((u) => {
       const lvl = upg[u.key] || 0;
       const max = u.levels.length - 1;
@@ -242,7 +320,7 @@ function upgradeText(u, lvl) {
   const pct = (x) => Math.round(x * 100) + '%';
   if (!nxt) {
     if (u.key === 'board') return `${cur.plates} plates`;
-    if (u.key === 'decor') return `Patience ${pct(cur.patience)}`;
+    if (u.key === 'decor') return `Fully decorated · patience ${pct(cur.patience)}`;
     if (u.key === 'tips') return `Tips ${pct(cur.tips)}`;
     return `${cur.slots} slots, top speed`;
   }
@@ -251,12 +329,13 @@ function upgradeText(u, lvl) {
   if ('speed' in nxt && nxt.speed < cur.speed) bits.push(`${Math.round((1 - nxt.speed / cur.speed) * 100)}% faster`);
   if ('burn' in nxt && nxt.burn > cur.burn) bits.push('burns later');
   if ('plates' in nxt) bits.push(`${cur.plates} → ${nxt.plates} plates`);
-  if ('patience' in nxt) bits.push(`Customers wait longer (${pct(nxt.patience)})`);
+  if ('patience' in nxt) bits.push(['Add plants', 'Add hanging lamps', 'Add art & gold trim'][lvl] + ` · patience ${pct(nxt.patience)}`);
   if ('tips' in nxt) bits.push(`Bigger tips (${pct(nxt.tips)})`);
   return bits.join(' · ') || u.desc;
 }
 
 // ============================ LEVEL INTRO ============================
+const chText = (ch) => { const c = CHALLENGES[ch.type]; return typeof c.text === 'function' ? c.text(ch.k) : c.text; };
 function newThings(rid, n) {
   const r = getRest(rid);
   const c = levelConfig(rid, n);
@@ -266,101 +345,144 @@ function newThings(rid, n) {
   for (const t of c.tops) if (!p.tops.includes(t)) out.push([ingArt(r, t), r.board.toppings.find((x) => x.id === t).name]);
   if (c.drink && !p.drink) out.push([svg(ART[rid].drink(1, true)), r.drink.itemName]);
   if (c.side && !p.side) out.push([svg(ART[rid].sideItem()), r.side.itemName]);
-  if (c.customers.some((x) => x.vip) && !p.customers.some((x) => x.vip)) out.push(['<span style="font-size:28px">👑</span>', 'VIPs pay double!']);
+  const has = (cfg, f) => cfg.customers.some(f);
+  if (has(c, (x) => x.vip) && !has(p, (x) => x.vip)) out.push(['<span style="font-size:28px">👑</span>', 'VIPs pay double']);
+  if (has(c, (x) => x.type === 'kid') && !has(p, (x) => x.type === 'kid')) out.push(['<span style="font-size:28px">🧒</span>', 'Kids: small orders, short patience']);
+  if (has(c, (x) => x.type === 'critic') && !has(p, (x) => x.type === 'critic')) out.push(['<span style="font-size:28px">📝</span>', 'Food critics give gems']);
+  if (has(c, (x) => x.type === 'group') && !has(p, (x) => x.type === 'group')) out.push(['<span style="font-size:28px">👥</span>', 'Big group orders']);
   return out;
 }
+let chosenBoosters = [];
 function preLevel(rid, n) {
-  const c = levelConfig(rid, n);
-  const news = newThings(rid, n);
-  const best = S.rest[rid].stars[n - 1];
+  const rush = n === 'rush';
+  const c = rush ? null : levelConfig(rid, n);
+  const news = rush ? [] : newThings(rid, n);
+  const best = rush ? 0 : S.rest[rid].stars[n - 1];
+  chosenBoosters = [];
   const card = modal(`
-    <h2>Level ${n}</h2>
-    <div class="res-stars" style="height:50px">${[1, 2, 3].map((k) => `<span class="${best >= k ? 'on' : ''}" style="width:50px;height:50px">${STAR(best >= k)}</span>`).join('')}</div>
+    <h2>${rush ? '🔥 Rush Mode' : `Level ${n}`}</h2>
+    ${rush ? `<p>Endless customers that keep getting faster. You have ${RUSH_LIVES} lives: each customer who walks out costs one. Best so far: <b>${S.rest[rid].rushBest || 0}</b> served.</p>`
+      : `
     <div class="goal-box">Goal: ${COIN} ${fmt(c.target)}
       <div class="goal-lines"><span>${STAR()} ${fmt(c.target)}</span><span>${STAR()}${STAR()} ${fmt(c.star2)}</span><span>${STAR()}${STAR()}${STAR()} ${fmt(c.star3)}</span></div>
+      ${c.challenge ? `<div class="chline">${CHALLENGES[c.challenge.type].icon} Challenge: ${chText(c.challenge)}</div>` : ''}
     </div>
-    <p>👥 ${c.customers.length} hungry customers are on their way.</p>
-    ${news.length ? `<div class="newstuff">New: ${news.map(([a, t]) => `<span>${a}${t}</span>`).join('')}</div>` : ''}
-    <div class="btns"><button class="btn green" data-go="go" style="font-size:26px">Let's cook! 🔥</button></div>`);
-  bind(card, { go: () => { closeModal(); startLevel(rid, n); } });
+    ${news.length ? `<div class="newstuff">New: ${news.map(([a, t]) => `<span>${a}${t}</span>`).join('')}</div>` : ''}`}
+    <div class="boosters"><div class="btitle">Boosters for this ${rush ? 'run' : 'level'} · you have ${GEM}<b class="gcount">${S.gems}</b></div>
+      ${BOOSTERS.map((b) => `<button class="boost" data-go="boost" data-id="${b.id}"><span class="bi">${b.icon}</span><b>${b.name}</b><small>${b.desc}</small><span class="bc">${GEM}${b.cost}</span></button>`).join('')}
+    </div>
+    <div class="btns"><button class="btn green" data-go="go" style="font-size:26px">Let's cook! 🔥</button></div>`, { wide: true });
+  bind(card, {
+    boost: (b) => {
+      const bo = BOOSTERS.find((x) => x.id === b.dataset.id);
+      const on = chosenBoosters.includes(bo.id);
+      const spent = chosenBoosters.reduce((s, id) => s + BOOSTERS.find((x) => x.id === id).cost, 0);
+      if (!on && spent + bo.cost > S.gems) { sfx.nope(); toast('Not enough gems: win 3 stars, impress critics or spin the wheel'); return; }
+      chosenBoosters = on ? chosenBoosters.filter((x) => x !== bo.id) : [...chosenBoosters, bo.id];
+      b.classList.toggle('on', !on);
+      $('.gcount', card).textContent = S.gems - chosenBoosters.reduce((s, id) => s + BOOSTERS.find((x) => x.id === id).cost, 0);
+    },
+    go: () => {
+      const cost = chosenBoosters.reduce((s, id) => s + BOOSTERS.find((x) => x.id === id).cost, 0);
+      S.gems -= cost; save();
+      closeModal(); startLevel(rid, n, chosenBoosters);
+    },
+  });
 }
 
 // ============================ GAME ============================
 let G = null;
 
-function pos(el) { // position inside the (untransformed) stage
+function pos(el) {
   let x = 0, y = 0, e = el;
   while (e && e !== stage) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 
-function wallHTML(r, run) {
-  const rows = [[productArt(r, r.board.required.length ? r.board.required : []), r.board.name.replace(' Board', '').replace('Decorating', 'Cupcakes').replace('Toppings', 'Pizza').replace('Sushi Bar', 'Sushi')]];
+function wallHTML(r, run, upg) {
+  const rows = [[productArt(r, r.board.required), r.board.name.replace(/ (Board|Bar)$/, '').replace('Decorating', 'Cupcakes').replace('Toppings', 'Pizza')]];
   if (run.side.length) rows.push([svg(ART[r.id].sideItem()), r.side.itemName]);
   if (run.drink.length) rows.push([svg(ART[r.id].drink(1, true)), r.drink.itemName]);
+  const d = upg.decor || 0;
+  let deco = '';
+  if (d >= 1) deco += `<div class="deco" style="left:176px;top:168px;width:62px;height:80px">${plant()}</div><div class="deco" style="left:880px;top:176px;width:56px;height:72px">${plant()}</div>`;
+  if (d >= 2) deco += [359, 541, 723].map((x) => `<div class="deco lampd" style="left:${x - 22}px;top:0;width:44px;height:70px">${lamp()}</div>`).join('');
+  if (d >= 3) deco += `<div class="deco" style="left:12px;top:236px;width:0;height:0"></div><div class="wall-trim"></div>`;
   return `<div class="wall"><div class="pattern"></div><div class="wainscot"></div>
-    <div class="menuboard"><h5>MENU</h5>${rows.map(([a, t]) => `<div class="mi">${a}${t}</div>`).join('')}</div>
-    <div class="win" style="left:862px"><div class="cloud" style="animation-duration:30s"></div></div></div>`;
+    <div class="menuboard ${d >= 3 ? 'gold' : ''}"><h5>MENU</h5>${rows.map(([a, t]) => `<div class="mi">${a}${t}</div>`).join('')}</div>
+    <div class="win" style="left:862px">${FESTIVE ? '<div class="wreath"></div>' : ''}<div class="cloud" style="animation-duration:30s"></div>${FESTIVE ? '<div class="snow small"></div>' : ''}</div>
+    ${deco}${FESTIVE ? `<div class="garland">${lights(1000)}</div>` : ''}</div>`;
 }
 
 function slotHTML(kind, i) {
-  return `<button class="slot empty" data-a="${kind}" data-i="${i}"><div class="pad"></div><div class="item"></div><div class="ring"><i></i></div></button>`;
+  return `<button class="slot empty" data-a="${kind}" data-i="${i}"><div class="item"></div><div class="ring"><i></i></div></button>`;
 }
 
-function startLevel(rid, n) {
+function startLevel(rid, n, boosters = []) {
   const r = getRest(rid);
   curRest = rid;
-  const run = createRun(rid, n, S.rest[rid].upg);
+  const upg = S.rest[rid].upg;
+  const run = createRun(rid, n, upg, { boosters });
   const el = $('#scr-game');
   theme(el, r);
-  el.classList.remove('trashing');
+  el.classList.remove('trashing', 'dragging');
   const topSrc = r.board.toppings.filter((t) => !t.fromMain && run.cfg.tops.includes(t.id));
+  const tier = (k) => ` tier${upg[k] || 0}`;
+  const ch = run.cfg.challenge;
   el.innerHTML = `
-    ${wallHTML(r, run)}
+    ${wallHTML(r, run, upg)}
     <div class="hud">
       <button class="iconbtn" data-a="pause">❚❚</button>
-      <div class="goal"><div class="bar"><div class="fill"></div></div>
-        <span class="mk" data-m="1">${STAR()}</span><span class="mk" data-m="2">${STAR()}</span><span class="mk" data-m="3">${STAR()}</span></div>
+      ${run.rush ? `<div class="goal rushgoal"><span class="lives"></span><span class="rlabel">🔥 RUSH</span></div>`
+        : `<div class="goal"><div class="bar"><div class="fill"></div></div>
+        <span class="mk" data-m="1">${STAR()}</span><span class="mk" data-m="2">${STAR()}</span><span class="mk" data-m="3">${STAR()}</span>
+        ${ch ? `<div class="chbadge">${CHALLENGES[ch.type].icon} <span>${chText(ch)}</span></div>` : ''}</div>`}
       <div class="coins">${COIN}<span class="g-coins">0</span></div>
-      <div class="left">👥 <span class="g-cnt"></span></div>
+      <div class="left">${run.rush ? '😋' : '👥'} <span class="g-cnt"></span></div>
     </div>
+    ${run.boosters.length ? `<div class="activeboost">${run.boosters.map((b) => BOOSTERS.find((x) => x.id === b).icon).join(' ')}</div>` : ''}
     ${run.seats.map((_, i) => `<div class="seat" data-seat="${i}" style="left:${SEAT_X[i]}px"></div>`).join('')}
     <div class="counter"></div>
+    ${(upg.tips || 0) >= 1 ? `<div class="jar">${tipjar()}</div>` : ''}
+    ${run.seats.map((_, i) => `<button class="pile hidden" data-a="collect" data-i="${i}" style="left:${SEAT_X[i] - 38}px"></button>`).join('')}
     <div class="kitchen"></div>
-    <div class="station st-main n${run.main.length}"><div class="app">${applianceMain(r.id)}</div>${run.main.map((_, i) => slotHTML('main', i)).join('')}</div>
-    <div class="station board"><div class="app">${servingBoard()}</div>${run.plates.map((_, i) => `<button class="plate empty" data-a="plate" data-i="${i}"><div class="pl">${plateArt()}</div><div class="item"></div></button>`).join('')}</div>
+    <div class="station st-main n${run.main.length}${tier('main')}"><div class="app">${mainArt(r.id)}</div>${run.main.map((_, i) => slotHTML('main', i)).join('')}<span class="tierb"></span></div>
+    <div class="station board${tier('board')}"><div class="app">${servingBoard()}</div>${run.plates.map((_, i) => `<button class="plate empty" data-a="plate" data-i="${i}"><div class="pl">${plateArt()}</div><div class="item"></div></button>`).join('')}</div>
     <div class="bins">
       ${r.board.base ? `<button class="binb base" data-a="base"><div class="item hide">${ingArt(r, 'bun')}</div>${binPan(ingArt(r, 'bun'))}</button>` : ''}
       ${topSrc.map((t) => `<button class="binb" data-a="top" data-id="${t.id}"><div class="item hide">${ingArt(r, t.id)}</div>${binPan(ingArt(r, t.id))}</button>`).join('')}
     </div>
-    ${run.side.length ? `<div class="station st-side n${run.side.length}"><div class="app">${applianceSide(r.id)}</div>${run.side.map((_, i) => slotHTML('side', i)).join('')}</div>
+    ${run.side.length ? `<div class="station st-side n${run.side.length}${tier('side')}"><div class="app">${sideArt(r.id)}</div>${run.side.map((_, i) => slotHTML('side', i)).join('')}<span class="tierb"></span></div>
       <div class="station st-hold"><div class="app">${warmer()}</div>${run.hold.map((_, i) => `<button class="hslot" data-a="hold" data-i="${i}"><div class="item"></div></button>`).join('')}</div>` : ''}
-    ${run.drink.length ? `<div class="station st-drink n${run.drink.length}"><div class="app">${applianceDrink(r.id)}</div><div class="nozzles">${run.drink.map(() => `<span>${nozzle()}</span>`).join('')}</div>${run.drink.map((_, i) => slotHTML('drink', i)).join('')}</div>` : ''}
+    ${run.drink.length ? `<div class="station st-drink n${run.drink.length}${tier('drink')}${r.drink.manual ? ' manual' : ''}"><div class="app">${drinkArt(r.id)}</div><div class="nozzles">${run.drink.map(() => `<span>${nozzle()}</span>`).join('')}</div>${run.drink.map((_, i) => slotHTML('drink', i)).join('')}<span class="tierb"></span></div>` : ''}
     <button class="trash" data-a="trash">${bin(false)}</button>`;
   const refs = {
     coins: $('.g-coins', el), fill: $('.goal .fill', el), marks: [...el.querySelectorAll('.mk')], cnt: $('.g-cnt', el), coinIcon: $('.hud .coins', el),
-    seats: [...el.querySelectorAll('.seat')], plates: [...el.querySelectorAll('.plate')], holds: [...el.querySelectorAll('.hslot')],
+    lives: $('.lives', el), chbadge: $('.chbadge', el),
+    seats: [...el.querySelectorAll('.seat')], piles: [...el.querySelectorAll('.pile')], plates: [...el.querySelectorAll('.plate')], holds: [...el.querySelectorAll('.hslot')],
     trash: $('.trash', el),
     slots: { main: [...el.querySelectorAll('[data-a="main"]')], side: [...el.querySelectorAll('[data-a="side"]')], drink: [...el.querySelectorAll('[data-a="drink"]')] },
   };
-  const max = run.cfg.star3 * 1.06;
-  [run.cfg.target, run.cfg.star2, run.cfg.star3].forEach((v, i) => { refs.marks[i].style.left = (v / max) * 100 + '%'; });
-  refs.max = max;
+  if (!run.rush) {
+    const max = run.cfg.star3 * 1.06;
+    [run.cfg.target, run.cfg.star2, run.cfg.star3].forEach((v, i) => { refs.marks[i].style.left = (v / max) * 100 + '%'; });
+    refs.max = max;
+  }
 
-  const tutor = S.settings.tips && (n <= 2 || params.has('tutor'));
+  const tutor = S.settings.tips && n !== 'rush' && (n <= 2 || params.has('tutor'));
   if (G) cancelAnimationFrame(G.raf);
-  G = { run, el, refs, r, raf: 0, last: 0, paused: true, tutor, cache: new Map(), hintT: 0, bot: params.has('bot') ? 0 : -1, moods: [] };
+  G = { run, el, refs, r, raf: 0, last: 0, paused: true, tutor, cache: new Map(), hintT: 0, bot: params.has('bot') ? 0 : -1 };
   if (tutor) {
     G.pointer = h('<div class="pointer hidden">👆</div>'); G.hint = h('<div class="hint hidden"></div>');
     el.append(G.pointer, G.hint);
   }
-  el.onpointerdown = onGameTap;
+  el.onpointerdown = onDown;
   show('game');
-  if (params.has('sim')) { // testing: fast-forward N seconds with the helper playing, then freeze
+  if (params.has('sim')) {
     let t = +params.get('sim') || 20, cd = 0;
     while (t > 0 && !run.over) {
       step(run, 0.05); t -= 0.05; cd -= 0.05; run.events.length = 0;
-      if (cd <= 0) { const a = suggest(run); if (a) { act(run, a); cd = 0.6; } }
+      if (cd <= 0) { const a = suggest(run); if (a && a.type !== 'collect') { act(run, a); cd = 0.6; } }
     }
     render(); el.querySelectorAll('.cust').forEach((c) => c.classList.remove('in'));
     return;
@@ -387,22 +509,33 @@ function countdown(done) {
   next();
 }
 
-function fly(html, from, to, { size = 64, dur = 360, arc = 50 } = {}) {
-  if (!html || !from || !to) return;
+function fly(html, from, to, { size = 64, dur = 360, arc = 50, fromPt } = {}) {
+  if (!html || (!from && !fromPt) || !to) return;
   const d = h(`<div class="fly" style="left:0;top:0;width:${size}px;height:${size}px">${html}</div>`);
   G.el.append(d);
-  const a = pos(from), b = pos(to);
+  const a = fromPt ? { x: fromPt.x - 1, y: fromPt.y - 1, w: 2, h: 2 } : pos(from), b = pos(to);
   const x0 = a.x + a.w / 2 - size / 2, y0 = a.y + a.h / 2 - size / 2;
   const x1 = b.x + b.w / 2 - size / 2, y1 = b.y + b.h / 2 - size / 2;
-  const anim = d.animate([
+  d.animate([
     { transform: `translate(${x0}px,${y0}px) scale(1)` },
     { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - arc}px) scale(1.15)`, offset: 0.5 },
     { transform: `translate(${x1}px,${y1}px) scale(.7)` },
-  ], { duration: dur, easing: 'ease-in-out' });
-  anim.onfinish = () => d.remove();
+  ], { duration: dur, easing: 'ease-in-out' }).onfinish = () => d.remove();
 }
 
-function onGameTap(e) {
+// ---------- input: tap, or drag & drop ----------
+const DRAGGABLE = (b, run) => {
+  const a = b.dataset.a, i = +b.dataset.i;
+  if (a === 'plate') return !!run.plates[i];
+  if (a === 'top' || a === 'base') return true;
+  if (a === 'hold') return !!run.hold[i];
+  if (a === 'main') return run.main[i]?.s === 'ready';
+  if (a === 'side') return run.side[i]?.s === 'ready';
+  if (a === 'drink') return run.drink[i]?.s === 'ready';
+  return false;
+};
+let D = null;
+function onDown(e) {
   if (!G || G.run.over) return;
   const b = e.target.closest('[data-a]');
   if (!b) return;
@@ -410,8 +543,83 @@ function onGameTap(e) {
   const a = b.dataset.a;
   if (a === 'pause') { pauseGame(); return; }
   if (G.paused) return;
-  doAction({ type: a, i: b.dataset.i != null ? +b.dataset.i : undefined, id: b.dataset.id }, b);
+  if (!DRAGGABLE(b, G.run)) { tapAction(b); return; }
+  const p = toStage(e.clientX, e.clientY);
+  D = { b, x: p.x, y: p.y, dragging: false, ghost: null };
+  b.setPointerCapture?.(e.pointerId);
 }
+function tapAction(b) {
+  doAction({ type: b.dataset.a, i: b.dataset.i != null ? +b.dataset.i : undefined, id: b.dataset.id }, b);
+}
+addEventListener('pointermove', (e) => {
+  if (!D || !G) return;
+  const p = toStage(e.clientX, e.clientY);
+  if (!D.dragging && Math.hypot(p.x - D.x, p.y - D.y) > 12) {
+    D.dragging = true;
+    const art = $('.item', D.b)?.innerHTML || '';
+    D.ghost = h(`<div class="ghost">${art}</div>`);
+    G.el.append(D.ghost);
+    G.el.classList.add('dragging');
+    D.b.classList.add('lifted');
+  }
+  D.cx = e.clientX; D.cy = e.clientY;
+  if (D.dragging) {
+    D.ghost.style.transform = `translate(${p.x - 40}px, ${p.y - 46}px)`;
+    const tgt = dropTarget(e);
+    G.el.querySelectorAll('.droptarget').forEach((x) => x !== tgt && x.classList.remove('droptarget'));
+    tgt?.classList.add('droptarget');
+  }
+});
+function dropTarget(e) {
+  const els = document.elementsFromPoint(D?.cx ?? e.clientX, D?.cy ?? e.clientY);
+  for (const x of els) {
+    const t = x.closest?.('.seat, .plate, .hslot, .trash, .st-main .slot');
+    if (t && t !== D.b) return t;
+  }
+  return null;
+}
+function endDrag(e) {
+  if (!D || !G) { D = null; return; }
+  const d = D;
+  const tgt = d.dragging && e.type !== 'pointercancel' ? dropTarget(e) : null;
+  D = null;
+  G.el.classList.remove('dragging');
+  d.b.classList.remove('lifted');
+  G.el.querySelectorAll('.droptarget').forEach((x) => x.classList.remove('droptarget'));
+  if (!d.dragging) { tapAction(d.b); return; }
+  const ghost = d.ghost;
+  const a = d.b.dataset.a, i = d.b.dataset.i != null ? +d.b.dataset.i : undefined, id = d.b.dataset.id;
+  let action = null;
+  if (tgt) {
+    const seat = tgt.classList.contains('seat') ? +tgt.dataset.seat : null;
+    const plate = tgt.classList.contains('plate') ? +tgt.dataset.i : null;
+    const hold = tgt.classList.contains('hslot') ? +tgt.dataset.i : null;
+    const oven = tgt.matches('.st-main .slot') ? +tgt.dataset.i : null;
+    const toBin = tgt.classList.contains('trash');
+    if (toBin && ['plate', 'hold', 'main', 'side'].includes(a)) action = { type: a, i, bin: true };
+    else if (seat != null && ['plate', 'hold', 'side', 'drink', 'main'].includes(a)) action = { type: a, i, to: seat };
+    else if (plate != null && (a === 'top' || a === 'base' || a === 'main')) action = { type: a, i, id, plate };
+    else if (hold != null && a === 'side') action = { type: 'side', i, hold };
+    else if (oven != null && a === 'plate') action = { type: 'plate', i, oven };
+  }
+  if (params.has('debug')) window.__drops = [...(window.__drops || []), { tgt: tgt && tgt.className, action: JSON.stringify(action) }].slice(-6);
+  if (action) {
+    const art = ghost.innerHTML;
+    const ok = act(G.run, action);
+    if (params.has('debug')) window.__drops[window.__drops.length - 1].ok = ok;
+    handleEvents(null, null);
+    if (!ok) { sfx.nope(); returnGhost(ghost, d.b); }
+    else ghost.remove();
+    void art;
+    render();
+  } else returnGhost(ghost, d.b);
+}
+function returnGhost(ghost, home) {
+  const p = pos(home);
+  ghost.animate([{ transform: ghost.style.transform }, { transform: `translate(${p.x + p.w / 2 - 40}px, ${p.y + p.h / 2 - 46}px) scale(.8)` }], { duration: 200, easing: 'ease-in' }).onfinish = () => ghost.remove();
+}
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
 
 function doAction(action, b) {
   const art = $('.item', b)?.innerHTML;
@@ -426,7 +634,7 @@ function loop(now) {
   const dt = Math.min(0.1, (now - G.last) / 1000);
   G.last = now;
   step(G.run, dt);
-  if (G.bot >= 0) { // autoplay for testing (?bot)
+  if (G.bot >= 0) {
     G.bot -= dt;
     if (G.bot <= 0) {
       const a = suggest(G.run);
@@ -454,12 +662,17 @@ function handleEvents(src, art) {
     switch (e.type) {
       case 'start': sfx.start(); break;
       case 'ready': sfx.ready(); break;
-      case 'burnt': sfx.burnt(); break;
+      case 'burnt': sfx.burnt(); if (run.cfg.challenge?.type === 'noburn') floatText(130, 300, 'Burnt!', true); break;
       case 'base': case 'top': {
         sfx.place();
         const p = G.refs.plates[e.plate];
         if (src && art) fly(art, src, p, { size: 60, dur: 280, arc: 30 });
         if (p) { p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop'); }
+        break;
+      }
+      case 'bake': {
+        sfx.place();
+        if (src && art) fly(art, src, G.refs.slots.main[e.slot], { size: 70, dur: 320, arc: 30 });
         break;
       }
       case 'hold': sfx.place(); break;
@@ -472,23 +685,24 @@ function handleEvents(src, art) {
       case 'bin': sfx.bin(); break;
       case 'nope': sfx.nope(); break;
       case 'select': sfx.tap(); break;
-      case 'arrive': if (e.vip) sfx.bell(); break;
-      case 'angry': {
-        sfx.angry();
-        floatText(SEAT_X[e.seat], 150, 'Too slow!', true);
-        break;
-      }
+      case 'arrive': if (e.vip || e.type === 'critic') sfx.bell(); break;
+      case 'angry': sfx.angry(); floatText(SEAT_X[e.seat], 150, run.rush ? '💔' : 'Too slow!', true); break;
       case 'paid': {
-        setTimeout(() => sfx.coins(), 150);
-        floatText(SEAT_X[e.seat], 140, `+${e.coins}`);
-        const seat = G.refs.seats[e.seat];
-        const n = Math.min(6, 2 + Math.floor(e.coins / 15));
-        for (let k = 0; k < n; k++) setTimeout(() => { if (G) fly(coin(), seat, G.refs.coinIcon, { size: 34, dur: 600, arc: 60 }); }, k * 70);
+        sfx.place();
+        floatText(SEAT_X[e.seat], 140, e.gem ? '💎 +1 gem!' : e.coins >= 40 ? 'Amazing!' : 'Thanks!');
         if (e.combo > 1) {
           sfx.combo(e.combo);
           const c = h(`<div class="combo">COMBO x${e.combo}!</div>`);
           G.el.append(c); setTimeout(() => c.remove(), 1100);
         }
+        break;
+      }
+      case 'collect': {
+        sfx.coins();
+        const pile = G.refs.piles[e.seat];
+        floatText(SEAT_X[e.seat], 200, `+${e.coins}`);
+        const n = Math.min(6, 2 + Math.floor(e.coins / 15));
+        for (let k = 0; k < n; k++) setTimeout(() => { if (G) fly(coin(), pile, G.refs.coinIcon, { size: 34, dur: 550, arc: 60 }); }, k * 60);
         break;
       }
     }
@@ -504,35 +718,42 @@ function put(el, key, fn) {
 
 function render() {
   const { run, refs, r } = G;
-  // HUD
   put(refs.coins, run.coins, () => { refs.coins.textContent = fmt(run.coins); });
-  const pct = Math.min(100, (run.coins / refs.max) * 100);
-  put(refs.fill, Math.round(pct), () => { refs.fill.style.width = pct + '%'; });
-  const marks = [run.cfg.target, run.cfg.star2, run.cfg.star3];
-  refs.marks.forEach((m, i) => put(m, run.coins >= marks[i], () => { m.classList.toggle('on', run.coins >= marks[i]); if (run.coins >= marks[i] && !G.paused) sfx.ready(); }));
-  const left = run.cfg.customers.length - run.next + run.seats.filter((c) => c && c.state === 'wait').length;
-  put(refs.cnt, left, () => { refs.cnt.textContent = left; });
+  if (run.rush) {
+    const l = RUSH_LIVES - run.lost;
+    put(refs.lives, l, () => { refs.lives.innerHTML = Array.from({ length: RUSH_LIVES }, (_, i) => `<span class="${i < l ? '' : 'gone'}">❤️</span>`).join(''); });
+    put(refs.cnt, run.served, () => { refs.cnt.textContent = run.served; });
+  } else {
+    const pct = Math.min(100, (run.coins / refs.max) * 100);
+    put(refs.fill, Math.round(pct), () => { refs.fill.style.width = pct + '%'; });
+    const marks = [run.cfg.target, run.cfg.star2, run.cfg.star3];
+    refs.marks.forEach((m, i) => put(m, run.coins >= marks[i], () => { m.classList.toggle('on', run.coins >= marks[i]); if (run.coins >= marks[i] && !G.paused) sfx.ready(); }));
+    const left = run.cfg.customers.length - run.next + run.seats.filter((c) => c && c.state === 'wait').length;
+    put(refs.cnt, left, () => { refs.cnt.textContent = left; });
+    if (refs.chbadge) { const ok = challengeOk(run); put(refs.chbadge, ok, () => refs.chbadge.classList.toggle('failed', !ok)); }
+  }
 
   // customers
-  const D = demand(run);
+  const Dm = demand(run);
   run.seats.forEach((c, i) => {
     const seat = refs.seats[i];
     const fromR = i >= 2;
     put(seat, c ? `${c.id}` : 'x', () => {
       if (!c) { seat.innerHTML = ''; return; }
-      c.look = c.look || customerLook(hashStr(c.face + c.id + run.rid + run.n));
-      seat.innerHTML = `<div class="bubble"></div><div class="cust in ${fromR ? 'fromR' : ''} ${c.vip ? 'vip' : ''}"><div class="body"></div></div>`;
+      c.look = c.look || customerLook(c.seed >>> 0);
+      seat.innerHTML = `<div class="bubble"></div><div class="cust in ${fromR ? 'fromR' : ''} ${c.vip ? 'vip' : ''} t-${c.type}"><div class="body"></div></div>`;
     });
     if (!c) return;
     const bub = $('.bubble', seat), cust = $('.cust', seat), body = $('.body', seat);
     const ratio = Math.max(0, c.p / c.maxP);
-    let mood = c.state === 'leave' ? (c.happy ? 'love' : 'mad') : ratio > 0.5 ? 'happy' : ratio > 0.25 ? 'ok' : 'mad';
-    put(body, mood, () => { body.innerHTML = customer(c.look, mood, c.vip); cust.classList.toggle('mad', mood === 'mad' && c.state === 'wait'); });
+    const mood = c.state === 'leave' ? (c.happy ? 'love' : 'mad') : ratio > 0.5 ? 'happy' : ratio > 0.25 ? 'ok' : 'mad';
+    put(body, mood, () => { body.innerHTML = drawCustomer(c, mood); cust.classList.toggle('mad', mood === 'mad' && c.state === 'wait'); });
     put(bub, c.state === 'leave' ? 'gone' : c.done.join(), () => {
-      bub.classList.toggle("n3", c.order.length > 2);
       if (c.state === 'leave') { bub.style.display = 'none'; cust.classList.add('out'); if (fromR) cust.classList.add('toR'); cust.classList.remove('mad'); return; }
-      bub.innerHTML = c.order.map((it, k) => `<span class="oi ${c.done[k] ? 'done' : ''}">${itemArt(r, it)}</span>`).join('') + '<div class="pat"><i></i></div>';
-      cust.parentElement.classList.toggle('vip', c.vip);
+      bub.className = `bubble n${Math.min(4, c.order.length)}`;
+      const tag = c.type === 'critic' ? '<span class="ctag">📝 Critic</span>' : c.type === 'group' ? '<span class="ctag">👥 Group</span>' : c.vip ? '<span class="ctag vipt">👑 VIP</span>' : '';
+      bub.innerHTML = tag + c.order.map((it, k) => `<span class="oi ${c.done[k] ? 'done' : ''}">${itemArt(r, it)}</span>`).join('') + '<div class="pat"><i></i></div>';
+      seat.classList.toggle('vip', c.vip);
     });
     if (c.state === 'wait') {
       const bar = $('.pat i', bub);
@@ -540,20 +761,25 @@ function render() {
       put(bar, q, () => { bar.style.width = q + '%'; bar.style.background = ratio > 0.5 ? 'var(--good)' : ratio > 0.25 ? '#ffb020' : 'var(--bad)'; });
     }
   });
+  run.piles.forEach((p, i) => {
+    const el = refs.piles[i];
+    put(el, p ? p.coins : 'x', () => { el.classList.toggle('hidden', !p); if (p) el.innerHTML = coinPile(Math.ceil(p.coins / 12)); });
+  });
 
   // cooking stations
   const A = ART[r.id];
+  const bake = r.main.feeds === 'bake';
   const slotRender = (kind, slots, cook, burn) => {
     slots.forEach((s, i) => {
       const b = refs.slots[kind][i];
       const warn = s.s === 'ready' && burn && s.t > burn * 0.55;
       const p = s.s === 'cook' ? s.t / cook : 0;
-      const stage = s.s === 'cook' ? Math.min(9, Math.floor(p * 10)) : 0;
-      put(b, s.s + warn, () => { b.className = `slot ${s.s}${warn ? ' warn' : ''}`; });
-      put($('.item', b), s.s + stage, () => {
+      const stg = s.s === 'cook' ? Math.min(9, Math.floor(p * 10)) : 0;
+      put(b, s.s + warn, () => { b.className = `slot ${s.s}${warn ? ' warn' : ''}${kind === 'main' && bake ? ' oven' : ''}`; });
+      put($('.item', b), s.s + stg + (s.tops ? s.tops.join() : ''), () => {
         const it = $('.item', b);
         if (kind === 'drink') it.innerHTML = svg(A.drink(s.s === 'cook' ? p : 0, s.s === 'ready'));
-        else if (kind === 'main') it.innerHTML = svg(A.main(s.s === 'empty' ? 'cook' : s.s, s.s === 'empty' ? 0 : p));
+        else if (kind === 'main') it.innerHTML = bake && s.s === 'empty' ? '' : svg(A.main(s.s === 'empty' ? 'cook' : s.s, s.s === 'empty' ? 0 : p, s.tops));
         else it.innerHTML = svg(A.side(s.s === 'empty' ? 'cook' : s.s, s.s === 'empty' ? 0 : p));
       });
       let bar = 0, rc = '#ffb020';
@@ -566,15 +792,14 @@ function render() {
   slotRender('side', run.side, run.st.side.cook, run.st.side.burn);
   slotRender('drink', run.drink, run.st.drink.fill, 0);
 
-  // plates
-  const wanted = new Set(D.map((d) => d.key));
+  const wanted = new Set(Dm.map((d) => d.key));
   run.plates.forEach((p, i) => {
     const el = refs.plates[i];
     const k = plateKey(run, p);
     const match = !!(k && wanted.has(k));
     put(el, p ? `${p.tops.join()}|${run.sel === i}|${match}` : 'x', () => {
-      el.className = `plate${p ? '' : ' empty'}${run.sel === i && p ? ' sel' : ''}${match ? ' match' : ''}`;
-      $('.item', el).innerHTML = p ? productArt(r, p.tops) : '';
+      el.className = `plate${p ? '' : ' empty'}${run.sel === i && p ? ' sel' : ''}${match ? (bake ? ' match bakeme' : ' match') : ''}`;
+      $('.item', el).innerHTML = p ? (bake ? svg(A.main('cook', 0, p.tops)) : productArt(r, p.tops)) : '';
     });
   });
   run.hold.forEach((hld, i) => {
@@ -589,22 +814,26 @@ function render() {
 function hintText(a) {
   const r = G.r, run = G.run;
   switch (a.type) {
-    case 'base': return `Tap the ${r.board.base.name.toLowerCase()}s to put one on a plate`;
+    case 'collect': return 'Tap the coins to collect them';
+    case 'base': return r.main.feeds === 'bake' ? 'Tap the dough to put it on a plate' : `Tap the ${r.board.base.name.toLowerCase()}s to put one on a plate`;
     case 'main': {
       const s = run.main[a.i];
       if (s.s === 'empty') return `Tap the ${r.main.name.toLowerCase()} to start cooking`;
       if (s.s === 'burnt') return 'Burnt! Tap it to throw it away';
-      return r.main.feeds === 'base' ? `Ready! Tap it to put it on a plate` : `Cooked! Tap it to add it to the burger`;
+      if (run.trash) return 'Tap it to throw it away before it burns';
+      if (r.main.feeds === 'bake') return 'Baked! Tap it (or drag it) to serve';
+      return r.main.feeds === 'base' ? `Ready! Tap it to put it on a plate` : `Cooked! Tap it, or drag it onto a bun`;
     }
     case 'top': return `Add ${r.board.toppings.find((t) => t.id === a.id).name.toLowerCase()}: look at the order bubble`;
     case 'plate': {
       const k = plateKey(run, run.plates[a.i]);
-      return k && demand(run).some((d) => d.key === k) ? 'Order ready! Tap the plate to serve it' : 'Tap a plate to choose where toppings go';
+      if (k && demand(run).some((d) => d.key === k)) return r.main.feeds === 'bake' ? 'Ready to bake! Tap the plate to slide it into the oven' : 'Order ready! Tap it, or drag it to the customer';
+      return 'Tap a plate to choose where toppings go';
     }
-    case 'side': return run.side[a.i].s === 'empty' ? `Start the ${r.side.name.toLowerCase()}` : run.side[a.i].s === 'burnt' ? 'Burnt! Tap to throw it away' : `Tap to serve the ${r.side.itemName.toLowerCase()}`;
+    case 'side': return run.side[a.i].s === 'empty' ? `Start the ${r.side.name.toLowerCase()}` : run.side[a.i].s === 'burnt' || run.trash ? 'Tap to throw it away' : `Tap to serve the ${r.side.itemName.toLowerCase()}`;
     case 'hold': return 'Serve it from the warmer';
-    case 'drink': return `Tap the ${r.drink.itemName.toLowerCase()} to serve it`;
-    case 'trash': return run.trash ? 'Tap the bin again to cancel' : 'Wrong order! Tap the bin, then the plate';
+    case 'drink': return run.drink[a.i].s === 'empty' ? `Tap the ${r.drink.name.toLowerCase()} machine to make one` : `Tap the ${r.drink.itemName.toLowerCase()} to serve it`;
+    case 'trash': return run.trash ? 'Tap the bin again to cancel' : 'Tap the bin, then the food to throw away';
   }
   return '';
 }
@@ -635,7 +864,7 @@ function pauseGame() {
   const card = modal(`<h2>Paused</h2>
     <div class="btns" style="flex-direction:column;align-items:stretch">
       <button class="btn green" data-go="resume">▶ Resume</button>
-      <button class="btn small" data-go="restart">↻ Restart level</button>
+      <button class="btn small" data-go="restart">↻ Restart</button>
       <button class="btn ghost small" data-go="quit">Quit to menu</button>
     </div>`, { onClose: resume });
   bind(card, {
@@ -657,60 +886,107 @@ function finishLevel() {
   const { run } = G;
   const res = run.result;
   const rs = S.rest[run.rid];
-  const prevStars = rs.stars[run.n - 1];
-  if (res.stars > prevStars) rs.stars[run.n - 1] = res.stars;
-  S.coins += res.coins;
+  let gems = res.critics;
+  let newBest = false;
+  if (res.rush) {
+    if (res.served > (rs.rushBest || 0)) { rs.rushBest = res.served; newBest = true; gems += 1; }
+  } else {
+    const prevStars = rs.stars[run.n - 1];
+    if (res.stars === 3 && prevStars < 3) gems += 1;
+    if (res.stars > prevStars) rs.stars[run.n - 1] = res.stars;
+    res.firstWin = res.win && prevStars === 0;
+  }
+  S.coins += res.coins; S.gems += gems;
   const s = S.stats;
-  s.served += res.served; s.lost += res.lost; s.vip += res.vip; s.earned += res.coins; s.played++;
+  s.served += res.served; s.lost += res.lost; s.vip += res.vip; s.earned += res.coins; s.played++; s.critics = (s.critics || 0) + res.critics;
   s.bestCombo = Math.max(s.bestCombo, res.bestCombo);
-  if (res.win) { s.won++; if (res.lost === 0 && res.total >= 10) s.flawless++; }
+  if (res.win && !res.rush) { s.won++; if (res.lost === 0 && res.total >= 10) s.flawless++; }
+  const xp = res.served * 3 + (res.rush ? 10 : res.win ? 20 + res.stars * 10 : 5);
+  const ups = addXP(xp);
   save();
-  const hasNext = run.n < LEVELS_PER;
+  const hasNext = !res.rush && run.n < LEVELS_PER;
   res.win ? sfx.win() : sfx.lose();
+  const ch = res.challenge;
   const card = modal(`
-    <h2>${res.win ? ['', 'Level complete!', 'Great job!', 'Perfect service!'][res.stars] : 'So close!'}</h2>
-    <div class="res-stars">${[1, 2, 3].map(() => `<span>${STAR()}</span>`).join('')}</div>
-    <div class="res-coins">+${fmt(res.coins)} ${COIN}</div>
-    ${res.win ? '' : `<p>The goal was ${fmt(run.cfg.target)}. You keep the coins you earned: upgrade the kitchen and try again!</p>`}
+    <h2>${res.rush ? (newBest ? '🏆 New record!' : 'Rush over!') : res.win ? ['', 'Level complete!', 'Great job!', 'Perfect service!'][res.stars] : 'So close!'}</h2>
+    ${res.rush ? `<div class="res-coins">😋 ${res.served} served</div>` : `<div class="res-stars">${[1, 2, 3].map(() => `<span>${STAR()}</span>`).join('')}</div>`}
+    <div class="res-coins">+${fmt(res.coins)} ${COIN}${gems ? `<span class="resgem">+${gems} ${GEM}</span>` : ''}</div>
+    ${ch ? `<div class="chline ${res.challengeOk ? 'ok' : 'bad'}">${res.challengeOk ? '✅' : '❌'} ${chText(ch)}</div>` : ''}
+    ${!res.win && !res.rush ? `<p>${!res.challengeOk ? 'The challenge was missed.' : `The goal was ${fmt(run.cfg.target)}.`} You keep the coins: upgrade, grab a booster and try again!</p>` : ''}
     <div class="res-grid">
-      <div>Served<b>${res.served}/${res.total}</b></div>
+      <div>Served<b>${res.served}${res.rush ? '' : '/' + res.total}</b></div>
       <div>Best combo<b>x${res.bestCombo}</b></div>
-      <div>VIPs<b>${res.vip}</b></div>
+      <div>Chef XP<b>+${xp}</b></div>
     </div>
+    ${ups.length ? `<div class="levelup">🎉 Chef level ${ups[ups.length - 1].level}! +${fmt(ups.reduce((a, u) => a + u.coins, 0))} ${COIN} +${ups.reduce((a, u) => a + u.gems, 0)} ${GEM}</div>` : ''}
     <div class="btns">
       <button class="btn ghost small" data-go="menu">☰ Menu</button>
-      <button class="btn small" data-go="retry">↻ Retry</button>
+      <button class="btn small" data-go="retry">↻ ${res.rush ? 'Again' : 'Retry'}</button>
       ${!res.win ? `<button class="btn blue small" data-go="shop">🛠️ Upgrades</button>` : ''}
       ${res.win && hasNext ? `<button class="btn green small" data-go="next">Next ▶</button>` : ''}
     </div>`, { dismiss: false });
   card.querySelectorAll('.res-stars span').forEach((sp, i) => setTimeout(() => { if (i < res.stars) { sp.classList.add('on'); sfx.ready(); } }, 350 + i * 380));
+  if (ups.length) setTimeout(() => sfx.win(), 1500);
   bind(card, {
     menu: () => { closeModal(); G = null; openLevels(curRest); },
     retry: () => { closeModal(); preLevel(run.rid, run.n); },
     next: () => { closeModal(); preLevel(run.rid, run.n + 1); },
     shop: () => { closeModal(); G = null; openShop(run.rid); },
   });
-  setTimeout(announceAchievements, 1500);
-  if (res.win && run.n === LEVELS_PER && prevStars === 0) setTimeout(() => toast(`🏆 You finished every level at ${run.r.name}!`), 2100);
+  setTimeout(announceAchievements, 1600);
+  if (res.firstWin && run.n === LEVELS_PER) setTimeout(() => toast(`🏆 You finished every level at ${run.r.name}!`), 2100);
   const nxt = RESTAURANTS.find((x) => x.unlock?.prev === run.rid);
-  if (nxt && !S.rest[nxt.id].open && levelsWon(run.rid) === nxt.unlock.level && prevStars === 0 && res.win) {
-    setTimeout(() => toast(`🔓 ${nxt.name} can now be opened from the map!`), 2500);
+  if (nxt && !S.rest[nxt.id].open && res.firstWin && levelsWon(run.rid) === nxt.unlock.level) {
+    setTimeout(() => toast(`🔓 ${nxt.name} can now be opened on the map!`), 2500);
   }
 }
 
-// ============================ ACHIEVEMENTS / SETTINGS / DAILY ============================
+// ============================ WHEEL / ACHIEVEMENTS / SETTINGS / DAILY ============================
+function openWheel() {
+  const avail = wheelAvailable();
+  const card = modal(`
+    <h2>🎡 Lucky Wheel</h2>
+    <p>${avail ? 'One free spin every day!' : 'Come back tomorrow for another free spin.'}</p>
+    <div class="wheelbox"><div class="wptr">▼</div><div class="wheel">${wheelArt(WHEEL)}</div></div>
+    <div class="btns"><button class="btn green" data-go="spin" ${avail ? '' : 'disabled'}>Spin!</button><button class="btn ghost small" data-go="close">Close</button></div>`);
+  bind(card, {
+    close: closeModal,
+    spin: (b) => {
+      if (!wheelAvailable()) return;
+      b.disabled = true;
+      S.wheel.last = today(); save();
+      const total = WHEEL.reduce((a, w) => a + w[3], 0);
+      let roll = Math.random() * total, idx = 0;
+      for (; idx < WHEEL.length; idx++) { roll -= WHEEL[idx][3]; if (roll <= 0) break; }
+      idx = Math.min(idx, WHEEL.length - 1);
+      const seg = 360 / WHEEL.length;
+      const deg = 360 * 6 - (idx + 0.5) * seg;
+      const wl = $('.wheel', card);
+      wl.style.transition = 'transform 4s cubic-bezier(.15,.9,.2,1)';
+      wl.style.transform = `rotate(${deg}deg)`;
+      let ticks = 0; const tk = setInterval(() => { sfx.tap(); if (++ticks > 20) clearInterval(tk); }, 160);
+      setTimeout(() => {
+        const [label, kind, amount] = WHEEL[idx];
+        if (kind === 'gems') S.gems += amount; else S.coins += amount;
+        save(); sfx.win();
+        toast(`🎉 You won ${label} ${kind}!`);
+        if (current === 'map') setTimeout(() => { closeModal(); openMap(); }, 900);
+      }, 4200);
+    },
+  });
+}
 function openAchievements() {
   const got = ACHIEVEMENTS.filter((a) => S.ach[a.id]).length;
   const s = S.stats;
   const card = modal(`
     <h2>🏆 Awards</h2>
-    <p>${got} of ${ACHIEVEMENTS.length} unlocked</p>
+    <p>${got} of ${ACHIEVEMENTS.length} unlocked · Chef level ${S.player.level}</p>
     <div class="res-grid" style="grid-template-columns:repeat(4,1fr)">
       <div>Served<b>${fmt(s.served)}</b></div><div>Coins earned<b>${fmt(s.earned)}</b></div>
-      <div>Best combo<b>x${s.bestCombo}</b></div><div>VIPs<b>${fmt(s.vip)}</b></div>
+      <div>Best combo<b>x${s.bestCombo}</b></div><div>Stars<b>${totalStars()}/${MAX_STARS}</b></div>
     </div>
     <div class="achlist">${ACHIEVEMENTS.map((a) => `<div class="ach ${S.ach[a.id] ? '' : 'off'}"><div class="ai">${a.icon}</div>
-      <div style="flex:1"><h4>${a.name}</h4><small>${a.desc} · ${S.ach[a.id] ? '✔ done' : '+' + fmt(a.reward)}</small></div></div>`).join('')}</div>
+      <div style="flex:1"><h4>${a.name}</h4><small>${a.desc} · ${S.ach[a.id] ? '✔ done' : `+${fmt(a.reward)} coins${a.gems ? `, +${a.gems} gems` : ''}`}</small></div></div>`).join('')}</div>
     <div class="btns"><button class="btn small" data-go="close">Close</button></div>`, { wide: true });
   bind(card, { close: closeModal });
 }
@@ -734,7 +1010,7 @@ function openSettings() {
     tips: (b) => { S.settings.tips = !S.settings.tips; b.classList.toggle('on'); save(); },
     how: openHowTo, install: openInstall, backup: openBackup, restore: openRestore,
     reset: () => {
-      const c = modal(`<h2>Start over?</h2><p>This deletes all coins, stars and upgrades on this device. Make a backup first if you might want them back.</p>
+      const c = modal(`<h2>Start over?</h2><p>This deletes all coins, gems, stars and upgrades on this device. Make a backup first if you might want them back.</p>
         <div class="btns"><button class="btn ghost small" data-go="no">Keep my progress</button><button class="btn small" data-go="yes" style="background:var(--bad);color:#fff">Delete everything</button></div>`);
       bind(c, { no: openSettings, yes: () => { reset(); closeModal(); renderTitle(); show('title'); toast('Fresh start! 🍳'); } });
     },
@@ -746,12 +1022,13 @@ function openHowTo() {
     <h2>How to play</h2>
     <ol class="steps">
       <li>Customers show their order in a bubble. Serve everything before their patience bar runs out.</li>
-      <li>Tap a cooker to start cooking. When it's ready, tap it to move it to a plate. <b>Don't let it burn!</b></li>
-      <li>Tap ingredients to add them to a plate. Tap a plate first to choose which one gets them.</li>
-      <li>A plate with a green ✔ matches an order. Tap it to serve.</li>
-      <li>Sides and drinks: tap them when ready. Extra sides can wait in the warmer.</li>
-      <li>Made a mistake? Tap the bin, then the plate.</li>
-      <li>Serve customers quickly one after another for <b>combos</b>. 👑 VIPs pay double.</li>
+      <li>Tap a cooker to start cooking. When it's ready, tap it, or <b>drag it</b> onto a plate. Don't let it burn!</li>
+      <li>Tap ingredients to add them, or drag them onto the exact plate you want.</li>
+      <li>A plate with a green ✔ matches an order: tap it, or drag it to a customer. At the pizza place, finished pizzas go into the oven first.</li>
+      <li>Happy customers leave coins on the counter: tap them to collect.</li>
+      <li>Wrong food or about to burn? Drag it to the bin, or tap the bin and then the food.</li>
+      <li>Fast serving builds <b>combos</b>. 👑 VIPs pay double, 📝 critics give gems.</li>
+      <li>Spend gems on boosters, spin the wheel daily, and try 🔥 Rush mode after level 10.</li>
     </ol>
     <div class="btns"><button class="btn green small" data-go="ok">Got it!</button></div>`, { wide: true });
   bind(card, { ok: closeModal });
@@ -806,15 +1083,16 @@ function checkDaily() {
   const d = dailyAvailable();
   if (!d) return;
   const amount = DAILY[d.day];
+  const gemsToday = d.day === 6 ? 3 : 0;
   const card = modal(`
     <h2>Daily reward!</h2>
     <div class="big">${coin()}</div>
-    <div class="daily-row">${DAILY.map((v, i) => `<div class="${i < d.day ? 'done' : i === d.day ? 'today' : ''}">Day ${i + 1}<br>${v}</div>`).join('')}</div>
+    <div class="daily-row">${DAILY.map((v, i) => `<div class="${i < d.day ? 'done' : i === d.day ? 'today' : ''}">Day ${i + 1}<br>${v}${i === 6 ? '<br>+3 💎' : ''}</div>`).join('')}</div>
     <p>Come back every day for bigger rewards.</p>
-    <div class="btns"><button class="btn green" data-go="claim">Claim ${amount} ${COIN}</button></div>`, { dismiss: false, wide: true });
+    <div class="btns"><button class="btn green" data-go="claim">Claim ${amount} ${COIN}${gemsToday ? ` +${gemsToday} ${GEM}` : ''}</button></div>`, { dismiss: false, wide: true });
   bind(card, {
     claim: () => {
-      S.coins += amount; S.daily = { last: today(), streak: d.streak + 1 }; save();
+      S.coins += amount; S.gems += gemsToday; S.daily = { last: today(), streak: d.streak + 1 }; save();
       sfx.coins(); closeModal(); renderTitle();
     },
   });
@@ -823,18 +1101,21 @@ function checkDaily() {
 // ============================ BOOT ============================
 renderTitle();
 show('title');
-const dev = params.get('level'); // testing: ?level=burger-3
-const scr = params.get('screen'); // testing: ?screen=map|levels|shop
-if (scr === 'map') openMap(); else if (scr === 'shop') openShop(params.get('r') || 'burger'); else if (scr === 'levels') openLevels(params.get('r') || 'burger');
+const dev = params.get('level');
+const scr = params.get('screen');
 if (params.has('unlockall')) { for (const r of RESTAURANTS) S.rest[r.id].open = true; }
+if (params.has('rich')) { S.coins = 99999; S.gems = 99; }
+if (scr === 'map') openMap(); else if (scr === 'shop') openShop(params.get('r') || 'burger'); else if (scr === 'levels') openLevels(params.get('r') || 'burger');
+else if (scr === 'wheel') { openMap(); openWheel(); }
 if (dev) {
   const [rid, n] = dev.split('-');
-  if (getRest(rid)) startLevel(rid, +n || 1);
+  if (getRest(rid)) startLevel(rid, n === 'rush' ? 'rush' : +n || 1, (params.get('boost') || '').split(',').filter(Boolean));
+  if (params.has('pre')) preLevel(rid, n === 'rush' ? 'rush' : +n || 1);
 } else if (!S.seenIntro && !scr) {
   S.seenIntro = true; save();
   const card = modal(`<h2>Welcome, chef! 👩‍🍳</h2>
-    <div style="display:flex;justify-content:center;gap:6px;height:90px">${RESTAURANTS.map((r) => `<div style="width:90px">${showcase(r)}</div>`).join('')}</div>
-    <p>Run four restaurants, keep the customers happy, and build a food empire.</p>
+    <div style="display:flex;justify-content:center;gap:6px;height:80px">${RESTAURANTS.slice(0, 8).map((r) => `<div style="width:56px">${showcase(r)}</div>`).join('')}</div>
+    <p>Run eight restaurants, keep the customers happy, and build a food empire. Here are 5 gems to start! 💎</p>
     <div class="btns"><button class="btn green" data-go="go">Let's go!</button></div>`, { onClose: checkDaily });
   bind(card, { go: closeModal });
 } else if (!scr) checkDaily();

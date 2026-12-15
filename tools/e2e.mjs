@@ -8,6 +8,8 @@ import { join } from 'node:path';
 const level = process.argv[2] || 'burger-1';
 const out = process.argv[3] || '.';
 const portrait = process.argv.includes('--portrait');
+const dragMode = process.argv.includes('--drag');
+let drags = 0;
 const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const prof = mkdtempSync(join(tmpdir(), 'sns-e2e-'));
 const proc = spawn(CH, ['--headless=new', '--remote-debugging-port=9333', '--user-data-dir=' + prof, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
@@ -27,6 +29,11 @@ const tap = async (x, y) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 };
+const drag = async (x0, y0, x1, y1) => {
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
+  for (let k = 1; k <= 8; k++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * k / 8, y: y0 + (y1 - y0) * k / 8 }] }); await wait(16); }
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+};
 try {
   ws = new WebSocket(await connect());
   await new Promise((r) => (ws.onopen = r));
@@ -39,19 +46,21 @@ try {
   await send('Runtime.enable'); await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: portrait ? 390 : 844, height: portrait ? 844 : 390, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await send('Page.navigate', { url: `http://localhost:8765/?nosw&level=${level}&tutor` });
+  await send('Page.navigate', { url: `http://localhost:8765/?nosw&level=${level}&tutor&debug` });
   await wait(3500);
   await shot('e2e-start' + (portrait ? '-p' : ''));
   let taps = 0, shotMid = false;
   for (let i = 0; i < 900; i++) {
     const st = await ev(`(() => { const m = document.querySelector('#modal'); if (!m.classList.contains('hidden')) return {done: true, text: m.innerText.slice(0, 200)};
       const p = document.querySelector('.pointer'); if (!p || p.classList.contains('hidden')) return {};
-      const t = document.querySelector('#scr-game ' + p.dataset.target); if (!t) return {}; const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, hint: document.querySelector('.hint').textContent }; })()`);
+      const t = document.querySelector('#scr-game ' + p.dataset.target); if (!t) return {}; const r = t.getBoundingClientRect(); let to = null; if (t.classList.contains('match') && !t.classList.contains('bakeme')) { const s = [...document.querySelectorAll('#scr-game .seat')].find((s) => s.querySelector('.bubble') && s.querySelector('.bubble').style.display !== 'none'); if (s) { const q = s.querySelector('.bubble').getBoundingClientRect(); to = { x: q.left + q.width / 2, y: q.top + q.height / 2 }; } } return { to, x: r.left + r.width / 2, y: r.top + r.height / 2, hint: document.querySelector('.hint').textContent }; })()`);
+    if (!st) continue;
+    if (i % 40 === 39) console.log('STALL?', i, JSON.stringify(await ev(`(() => { const p = document.querySelector('.pointer'); return { hidden: p && p.classList.contains('hidden'), target: p && p.dataset.target, hint: document.querySelector('.hint')?.textContent }; })()`)));
     if (st.done) { console.log('RESULT:', st.text.replace(/\s+/g, ' ')); break; }
-    if (st.x != null) { await tap(st.x, st.y); taps++; if (taps === 6 && !shotMid) { shotMid = true; await shot('e2e-mid' + (portrait ? '-p' : '')); console.log('hint at tap 6:', st.hint); } }
+    if (st.x != null) { if (dragMode && st.to) { await drag(st.x, st.y, st.to.x, st.to.y); drags++; } else await tap(st.x, st.y); taps++; if (taps === 6 && !shotMid) { shotMid = true; await shot('e2e-mid' + (portrait ? '-p' : '')); console.log('hint at tap 6:', st.hint); } }
     await wait(450);
   }
   await wait(1500);
   await shot('e2e-end' + (portrait ? '-p' : ''));
-  console.log('taps:', taps, 'errors:', errors.length ? errors : 'none');
+  console.log('drops:', JSON.stringify(await ev('window.__drops'))); console.log('taps:', taps, 'drags:', drags, 'errors:', errors.length ? errors : 'none');
 } finally { proc.kill(); }

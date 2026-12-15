@@ -1,8 +1,8 @@
 // Offline support: cache everything, serve from cache, refresh in the background.
-const VERSION = 'sns-v3';
+const VERSION = 'sns-v4';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/main.js', 'js/core.js', 'js/data.js', 'js/save.js', 'js/audio.js', 'js/art.js',
+  'js/main.js', 'js/core.js', 'js/data.js', 'js/save.js', 'js/audio.js', 'js/art.js', 'js/art2.js', 'js/people.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 
