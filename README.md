@@ -1,6 +1,6 @@
 # Sizzle & Serve 🍳
 
-A fast cooking and serving game for phones. Run four restaurants, keep customers happy, chain combos and upgrade your kitchens.
+A fast cooking and serving game for phones, with hand-drawn cartoon art (all original SVG, no image files). Run four restaurants, keep customers happy, chain combos and upgrade your kitchens.
 
 **Play:** https://samuelxhixho.github.io/sizzle-serve/
 
@@ -18,6 +18,7 @@ Each restaurant has 20 levels with 3 stars each, six kitchen upgrades, VIP custo
 1. Open the link above in **Safari**.
 2. Tap **Share** → **Add to Home Screen** → **Add**.
 3. Open it from the icon. It runs full-screen and works offline.
+4. Play with the phone sideways. If rotation lock is on, the game turns itself sideways anyway.
 
 Progress is saved on the phone. Deleting the icon deletes the progress, so use **Settings → Back up my progress** now and then and keep the code in Notes.
 
@@ -29,6 +30,6 @@ Plain HTML/CSS/JS (ES modules), no build step.
 - `node tools/e2e.mjs burger-1 <outdir>` plays a level in headless Chrome by following the tutorial pointer and saves screenshots
 - URL switches for testing: `?nosw` (no service worker), `?level=pizza-5`, `?sim=30` (fast-forward), `?tutor`, `?bot`, `?screen=map|levels|shop`
 
-Layout: `js/data.js` (restaurants, levels, upgrades), `js/core.js` (game rules, no DOM), `js/main.js` (screens and rendering), `js/save.js`, `js/audio.js` (synthesized sounds), `sw.js` (offline cache).
+Layout: `js/art.js` (all food, appliance and customer drawings), `js/data.js` (restaurants, levels, upgrades), `js/core.js` (game rules, no DOM), `js/main.js` (screens and rendering), `js/save.js`, `js/audio.js` (synthesized sounds), `sw.js` (offline cache).
 
 **When releasing changes, bump `VERSION` in `sw.js`** so installed copies pick up the update.
