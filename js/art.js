@@ -1,7 +1,8 @@
 // Hand-drawn cartoon art as SVG. Every food, appliance item and customer is generated here.
 const O = '#4a2c1a';
-const S = `stroke="${O}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
-const S2 = `stroke="${O}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
+const SO = 'rgba(80,40,15,.45)';
+const S = `stroke="${SO}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"`;
+const S2 = `stroke="${SO}" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"`;
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 
 export const svg = (inner, vb = '0 0 100 100', cls = '') => `<svg ${NS} viewBox="${vb}" class="${cls}">${inner}</svg>`;
@@ -327,11 +328,11 @@ export function customer(look, mood = 'happy', vip = false) {
   if (style === 1) s += `<path d="M28 60 Q24 120 40 132 L80 132 Q96 120 92 60 Z" fill="${hair}" ${S}/>`;
   if (style === 4) s += `<circle cx="60" cy="30" r="14" fill="${hair}" ${S}/>`;
   // body
-  s += `<path d="M22 200 Q20 140 40 128 Q60 120 80 128 Q100 140 98 200 Z" fill="${sh}" ${S}/>`;
+  s += `<path d="M22 200 Q20 140 40 128 Q60 120 80 128 Q100 140 98 200 Z" fill="${sh}" ${S}/><path d="M22 200 Q20 140 40 128 Q60 120 80 128 Q100 140 98 200 Z" fill="url(#gShirt)"/><path d="M32 150 Q30 176 32 200 M88 150 Q90 176 88 200" stroke="#000" stroke-opacity=".12" stroke-width="3" fill="none"/>`;
   s += vip ? `<path d="M52 126 L60 160 L68 126 Z" fill="#fff" ${S2}/><path d="M56 132 L60 152 L64 132 Z" fill="#d8202f"/>` : `<path d="M48 127 Q60 140 72 127" fill="none" ${S2}/>`;
   // neck + head
   s += `<rect x="51" y="108" width="18" height="20" fill="${skin}" ${S2}/>`;
-  s += `<ellipse cx="60" cy="76" rx="34" ry="36" fill="${skin}" ${S}/>`;
+  s += `<ellipse cx="60" cy="76" rx="34" ry="36" fill="${skin}" ${S}/><ellipse cx="60" cy="76" rx="34" ry="36" fill="url(#gFace)"/>`;
   s += `<ellipse cx="26" cy="80" rx="6" ry="9" fill="${skin}" ${S2}/><ellipse cx="94" cy="80" rx="6" ry="9" fill="${skin}" ${S2}/>`;
   if (look.earrings) s += `<circle cx="26" cy="92" r="3" fill="#ffcf2e" ${S2}/><circle cx="94" cy="92" r="3" fill="#ffcf2e" ${S2}/>`;
   // hair on top
@@ -382,3 +383,91 @@ export function bin(open) {
 
 export const plant = () => svg(`${shadow(50, 92, 26)}<path d="M50 60 Q30 40 22 18 Q44 26 50 50 Q52 20 70 8 Q74 36 54 56 Q70 40 86 40 Q78 58 54 64 Z" fill="#5fb93a" ${S}/><path d="M28 58 L72 58 L66 92 L34 92 Z" fill="#e0703a" ${S}/><rect x="24" y="54" width="52" height="10" rx="3" fill="#f08a4e" ${S2}/>`);
 export const tipjar = () => svg(`${shadow(50, 93, 28)}<path d="M28 24 L72 24 L74 34 Q84 40 84 56 L82 84 Q80 92 70 92 L30 92 Q20 92 18 84 L16 56 Q16 40 26 34 Z" fill="#dff3ff" fill-opacity=".7" ${S}/>${[[38, 80], [56, 82], [46, 72], [64, 70], [34, 66], [52, 60]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="5" fill="url(#gCoin)" ${S2}/>`).join('')}<rect x="26" y="18" width="48" height="10" rx="3" fill="#a8703f" ${S2}/><path d="M44 46 h12" stroke="${O}" stroke-width="2"/>`);
+
+// ====================================================================== APPLIANCES (drawn to their station's pixel size)
+const sv = (w, h, inner) => `<svg ${NS} viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${inner}</svg>`;
+const knob = (x, y, c = '#e8483a') => `<circle cx="${x}" cy="${y}" r="9" fill="#3a3431"/><circle cx="${x}" cy="${y}" r="7" fill="${c}"/><rect x="${x - 1.5}" y="${y - 7}" width="3" height="7" fill="#fff" opacity=".8"/>`;
+const steelBody = (w, h, r = 14) => `<rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="url(#gSteel)"/><rect x="0" y="0" width="${w}" height="${h}" rx="${r}" fill="none" stroke="#6c7782" stroke-width="2"/>`;
+
+export function applianceMain(rid, w = 226, h = 180) {
+  if (rid === 'burger') {
+    let g = '';
+    for (let y = 22; y < 136; y += 11) g += `<path d="M14 ${y} H${w - 14}" stroke="#57504c" stroke-width="5" stroke-linecap="round"/>`;
+    return sv(w, h, `<rect x="0" y="0" width="${w}" height="${h}" rx="16" fill="#2b2725"/>
+      <rect x="6" y="6" width="${w - 12}" height="136" rx="10" fill="#151211"/>
+      <rect x="6" y="6" width="${w - 12}" height="136" rx="10" fill="url(#gHeat)" opacity=".55"/>${g}
+      <rect x="0" y="146" width="${w}" height="${h - 146}" rx="0" fill="url(#gSteelDark)"/>
+      ${knob(40, 163)}${knob(w / 2, 163)}${knob(w - 40, 163)}`);
+  }
+  if (rid === 'bakery') {
+    return sv(w, h, `${steelBody(w, h)}
+      <rect x="10" y="10" width="${w - 20}" height="122" rx="10" fill="#4a3f3a"/><rect x="14" y="14" width="${w - 28}" height="114" rx="8" fill="#6b5d55"/>
+      <rect x="10" y="138" width="${w - 70}" height="34" rx="8" fill="#2c2320"/><rect x="14" y="142" width="${w - 78}" height="26" rx="6" fill="url(#gHeat)"/>
+      ${knob(w - 42, 155, '#ec5fa6')}${knob(w - 20, 155, '#ec5fa6')}`);
+  }
+  if (rid === 'pizza') {
+    let bricks = '';
+    for (let y = 8; y < h; y += 16) for (let x = (y / 16) % 2 ? -14 : 0; x < w; x += 28) bricks += `<rect x="${x + 1}" y="${y + 1}" width="26" height="14" rx="2" fill="${(x + y) % 3 ? '#b9553a' : '#a84a31'}"/>`;
+    return sv(w, h, `<rect x="0" y="0" width="${w}" height="${h}" rx="18" fill="#7a3522"/>${bricks}
+      <path d="M14 162 L14 70 Q14 14 ${w / 2} 14 Q${w - 14} 14 ${w - 14} 70 L${w - 14} 162 Z" fill="#1e120c"/>
+      <path d="M14 162 L14 70 Q14 14 ${w / 2} 14 Q${w - 14} 14 ${w - 14} 70 L${w - 14} 162 Z" fill="url(#gHeat)" opacity=".85"/>
+      <path d="M14 162 L14 70 Q14 14 ${w / 2} 14 Q${w - 14} 14 ${w - 14} 70 L${w - 14} 162" fill="none" stroke="#e9c9a0" stroke-width="7"/>
+      <rect x="0" y="160" width="${w}" height="${h - 160}" fill="#cfc4b6"/><rect x="0" y="160" width="${w}" height="4" fill="#efe6da"/>`);
+  }
+  // sushi: wooden prep counter with a bamboo mat
+  let mat = '';
+  for (let x = 16; x < w - 12; x += 8) mat += `<rect x="${x}" y="14" width="6" height="${h - 40}" rx="2" fill="${x % 16 ? '#d7d89a' : '#c9cb86'}"/>`;
+  return sv(w, h, `<rect x="0" y="0" width="${w}" height="${h}" rx="16" fill="#b67a45"/><rect x="0" y="0" width="${w}" height="${h}" rx="16" fill="url(#gWood)" opacity=".5"/>
+    <rect x="12" y="12" width="${w - 24}" height="${h - 36}" rx="6" fill="#a9ab6a"/>${mat}`);
+}
+
+export function applianceSide(rid, w = 158, h = 110) {
+  if (rid === 'burger' || rid === 'bakery') {
+    const trim = rid === 'bakery' ? '#ec5fa6' : '#e8483a';
+    return sv(w, h, `${steelBody(w, h)}<rect x="8" y="8" width="${w - 16}" height="68" rx="8" fill="#4a3a22"/>
+      <rect x="12" y="12" width="${w - 24}" height="60" rx="6" fill="url(#gOil)"/>
+      <path d="M22 30 q10 -6 20 0 M70 50 q10 -6 20 0 M110 28 q8 -5 16 0" stroke="#ffe9a8" stroke-width="2" fill="none" opacity=".6"/>
+      <rect x="8" y="82" width="${w - 16}" height="20" rx="6" fill="${trim}"/><circle cx="24" cy="92" r="5" fill="#7dff8a"/>${knob(w - 24, 92, '#fff')}`);
+  }
+  // stove with burners (pasta pot / steamer)
+  return sv(w, h, `${steelBody(w, h)}<rect x="8" y="8" width="${w - 16}" height="70" rx="8" fill="#26211f"/>
+    <rect x="8" y="84" width="${w - 16}" height="18" rx="6" fill="${rid === 'sushi' ? '#c7a76a' : '#3f9b4e'}"/>${knob(28, 93, '#fff')}${knob(w - 28, 93, '#fff')}`);
+}
+
+export function applianceDrink(rid, w = 166, h = 180) {
+  const col = { burger: ['#ff5a4a', '#c92f2a'], bakery: ['#9c6b4a', '#6b4329'], pizza: ['#ffd84a', '#e0a800'], sushi: ['#7ccf8a', '#3f9b4e'] }[rid];
+  return sv(w, h, `<defs><linearGradient id="gDisp${rid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${col[1]}"/><stop offset=".45" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
+    <rect x="0" y="0" width="${w}" height="${h}" rx="14" fill="url(#gSteel)"/>
+    <rect x="6" y="6" width="${w - 12}" height="58" rx="10" fill="url(#gDisp${rid})"/>
+    <rect x="16" y="14" width="${w - 32}" height="14" rx="7" fill="#fff" opacity=".25"/>
+    <rect x="6" y="66" width="${w - 12}" height="14" rx="4" fill="#8e98a2"/>
+    <rect x="8" y="80" width="${w - 16}" height="78" rx="6" fill="#3a4148"/><rect x="8" y="80" width="${w - 16}" height="78" rx="6" fill="url(#gGlass)" opacity=".2"/>
+    <rect x="4" y="158" width="${w - 8}" height="16" rx="5" fill="#9aa6b1"/>${Array.from({ length: 10 }, (_, i) => `<rect x="${12 + i * ((w - 24) / 10)}" y="162" width="${(w - 24) / 10 - 4}" height="8" rx="2" fill="#6c7782"/>`).join('')}`);
+}
+
+export const nozzle = () => `<svg ${NS} viewBox="0 0 30 24"><rect x="4" y="0" width="22" height="10" rx="3" fill="#cfd6dc" stroke="#6c7782" stroke-width="1.5"/><rect x="11" y="10" width="8" height="10" rx="2" fill="#9aa6b1"/></svg>`;
+
+export function servingBoard(w = 400, h = 98) {
+  let grain = '';
+  for (let i = 0; i < 7; i++) grain += `<path d="M14 ${16 + i * 11} Q${w * 0.3} ${12 + i * 11 + (i % 2 ? 5 : -4)} ${w * 0.6} ${16 + i * 11} T${w - 14} ${16 + i * 11}" stroke="#b07a43" stroke-width="1.6" fill="none" opacity=".5"/>`;
+  return sv(w, h, `<rect x="0" y="6" width="${w}" height="${h - 6}" rx="16" fill="#8a5328"/><rect x="0" y="0" width="${w}" height="${h - 8}" rx="16" fill="#d9a066"/>${grain}<rect x="6" y="4" width="${w - 12}" height="6" rx="3" fill="#fff" opacity=".2"/>`);
+}
+
+export function warmer(w = 112, h = 62) {
+  return sv(w, h, `${steelBody(w, h, 10)}<rect x="6" y="18" width="${w - 12}" height="38" rx="6" fill="#4a3a30"/><rect x="6" y="18" width="${w - 12}" height="38" rx="6" fill="url(#gHeat)" opacity=".5"/><rect x="4" y="2" width="${w - 8}" height="10" rx="5" fill="#ffb02e"/><rect x="8" y="4" width="${w - 16}" height="4" rx="2" fill="#fff3a0"/>`);
+}
+
+// steel pan sunk into the counter, filled with a pile of the ingredient
+export function binPan(inner) {
+  return `<svg ${NS} viewBox="0 0 80 74" class="pan"><rect x="1" y="1" width="78" height="72" rx="12" fill="#c8d0d7" stroke="#6c7782" stroke-width="2"/><rect x="7" y="7" width="66" height="58" rx="8" fill="#7d8992"/><rect x="9" y="9" width="62" height="10" rx="5" fill="#5f6a72" opacity=".6"/></svg>
+    <div class="pile"><div style="left:2%;top:22%;transform:rotate(-12deg)">${inner}</div><div style="left:34%;top:26%;transform:rotate(10deg)">${inner}</div><div style="left:16%;top:2%">${inner}</div></div>`;
+}
+
+export const EXTRA_DEFS = `<svg ${NS} width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gSteelDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b737b"/><stop offset="1" stop-color="#3c434a"/></linearGradient>
+  <radialGradient id="gHeat" cx=".5" cy=".6" r=".7"><stop offset="0" stop-color="#ff9a2e"/><stop offset=".6" stop-color="#c2400f" stop-opacity=".5"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gOil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9b84a"/><stop offset="1" stop-color="#b07a1a"/></linearGradient>
+  <linearGradient id="gWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>
+  <linearGradient id="gShirt" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".65" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+  <radialGradient id="gFace" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></radialGradient>
+</defs></svg>`;

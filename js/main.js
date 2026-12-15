@@ -2,7 +2,7 @@ import { RESTAURANTS, LEVELS_PER, UPGRADES, ACHIEVEMENTS, DAILY, getRest, levelC
 import { createRun, step, act, suggest, demand, plateKey } from './core.js';
 import { S, load, save, reset, totalStars, restStars, levelsWon, exportCode, importCode, checkAchievements, dailyAvailable, today } from './save.js';
 import { sfx, unlock, setSound, setMusic, startMusic, stopMusic } from './audio.js';
-import { ART, DEFS, svg, coin, star, customer, customerLook, hashStr, plate as plateArt, flames, bin, plant, tipjar } from './art.js';
+import { ART, DEFS, EXTRA_DEFS, svg, coin, star, customer, customerLook, hashStr, plate as plateArt, bin, plant, tipjar, applianceMain, applianceSide, applianceDrink, nozzle, servingBoard, warmer, binPan } from './art.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -17,7 +17,7 @@ const STAR = (on = true) => star(on);
 load();
 setSound(S.settings.sound);
 setMusic(S.settings.music);
-document.body.insertAdjacentHTML('afterbegin', DEFS);
+document.body.insertAdjacentHTML('afterbegin', DEFS + EXTRA_DEFS);
 
 let current = 'title';
 let curRest = 'burger';
@@ -304,7 +304,7 @@ function wallHTML(r, run) {
 }
 
 function slotHTML(kind, i) {
-  return `<button class="slot empty" data-a="${kind}" data-i="${i}"><div class="pad"></div><div class="fire">${kind === 'drink' ? '' : flames()}</div><div class="item"></div><div class="ring"><i></i></div></button>`;
+  return `<button class="slot empty" data-a="${kind}" data-i="${i}"><div class="pad"></div><div class="item"></div><div class="ring"><i></i></div></button>`;
 }
 
 function startLevel(rid, n) {
@@ -327,15 +327,15 @@ function startLevel(rid, n) {
     ${run.seats.map((_, i) => `<div class="seat" data-seat="${i}" style="left:${SEAT_X[i]}px"></div>`).join('')}
     <div class="counter"></div>
     <div class="kitchen"></div>
-    <div class="station st-main"><span class="lbl">${r.main.name}</span>${run.main.map((_, i) => slotHTML('main', i)).join('')}</div>
-    <div class="station board"><span class="lbl">${r.board.name}</span>${run.plates.map((_, i) => `<button class="plate empty" data-a="plate" data-i="${i}"><div class="pl">${plateArt()}</div><div class="item"></div></button>`).join('')}</div>
+    <div class="station st-main n${run.main.length}"><div class="app">${applianceMain(r.id)}</div>${run.main.map((_, i) => slotHTML('main', i)).join('')}</div>
+    <div class="station board"><div class="app">${servingBoard()}</div>${run.plates.map((_, i) => `<button class="plate empty" data-a="plate" data-i="${i}"><div class="pl">${plateArt()}</div><div class="item"></div></button>`).join('')}</div>
     <div class="bins">
-      ${r.board.base ? `<button class="binb base" data-a="base"><div class="item">${ingArt(r, 'bun')}</div><small>${r.board.base.name}</small></button>` : ''}
-      ${topSrc.map((t) => `<button class="binb" data-a="top" data-id="${t.id}"><div class="item">${ingArt(r, t.id)}</div><small>${t.name}</small></button>`).join('')}
+      ${r.board.base ? `<button class="binb base" data-a="base"><div class="item hide">${ingArt(r, 'bun')}</div>${binPan(ingArt(r, 'bun'))}</button>` : ''}
+      ${topSrc.map((t) => `<button class="binb" data-a="top" data-id="${t.id}"><div class="item hide">${ingArt(r, t.id)}</div>${binPan(ingArt(r, t.id))}</button>`).join('')}
     </div>
-    ${run.side.length ? `<div class="station st-side n${run.side.length}"><span class="lbl">${r.side.name}</span>${run.side.map((_, i) => slotHTML('side', i)).join('')}</div>
-      <div class="station st-hold"><span class="lbl">Warmer</span>${run.hold.map((_, i) => `<button class="hslot" data-a="hold" data-i="${i}"><div class="item"></div></button>`).join('')}</div>` : ''}
-    ${run.drink.length ? `<div class="station st-drink n${run.drink.length}"><span class="lbl">${r.drink.name}</span>${run.drink.map((_, i) => slotHTML('drink', i)).join('')}</div>` : ''}
+    ${run.side.length ? `<div class="station st-side n${run.side.length}"><div class="app">${applianceSide(r.id)}</div>${run.side.map((_, i) => slotHTML('side', i)).join('')}</div>
+      <div class="station st-hold"><div class="app">${warmer()}</div>${run.hold.map((_, i) => `<button class="hslot" data-a="hold" data-i="${i}"><div class="item"></div></button>`).join('')}</div>` : ''}
+    ${run.drink.length ? `<div class="station st-drink n${run.drink.length}"><div class="app">${applianceDrink(r.id)}</div><div class="nozzles">${run.drink.map(() => `<span>${nozzle()}</span>`).join('')}</div>${run.drink.map((_, i) => slotHTML('drink', i)).join('')}</div>` : ''}
     <button class="trash" data-a="trash">${bin(false)}</button>`;
   const refs = {
     coins: $('.g-coins', el), fill: $('.goal .fill', el), marks: [...el.querySelectorAll('.mk')], cnt: $('.g-cnt', el), coinIcon: $('.hud .coins', el),
