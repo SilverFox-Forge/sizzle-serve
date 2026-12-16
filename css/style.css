@@ -460,8 +460,8 @@ svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .binb { width: 76px; height: 72px; border: 0; background: none; box-shadow: none; filter: drop-shadow(0 4px 4px rgba(0,0,0,.3)); }
 .binb:active { box-shadow: none; transform: translateY(3px) scale(.95); }
 .binb .pan { position: absolute; inset: 0; }
-.binb .pile { position: absolute; left: 8px; right: 8px; top: 6px; bottom: 8px; }
-.binb .pile > div { position: absolute; width: 64%; height: 70%; }
+.binb .ipile { position: absolute; left: 8px; right: 8px; top: 6px; bottom: 8px; }
+.binb .ipile > div { position: absolute; width: 64%; height: 70%; }
 .binb .item.hide { display: none; }
 .binb small { display: none; }
 
@@ -568,8 +568,8 @@ svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .rushgoal .lives span.gone { filter: grayscale(1); opacity: .3; transform: scale(.8); }
 .rlabel { font-weight: 700; font-size: 22px; color: var(--accent); }
 .activeboost { position: absolute; left: 70px; top: 60px; z-index: 21; font-size: 20px; background: rgba(255,255,255,.85); border-radius: 12px; padding: 2px 8px; }
-.pile { position: absolute; top: 214px; width: 76px; height: 56px; z-index: 9; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
-.pile::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 18px 6px rgba(255,210,60,.55); animation: pulse 1s ease-in-out infinite; pointer-events: none; }
+button.pile { position: absolute; top: 214px; width: 76px; height: 56px; z-index: 9; animation: pop .35s cubic-bezier(.2,1.6,.4,1); }
+button.pile::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; box-shadow: 0 0 18px 6px rgba(255,210,60,.55); animation: pulse 1s ease-in-out infinite; pointer-events: none; }
 .jar { position: absolute; left: 150px; top: 206px; width: 50px; height: 54px; z-index: 8; pointer-events: none; }
 .deco { position: absolute; pointer-events: none; }
 .lampd { z-index: 1; }
@@ -595,7 +595,7 @@ svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .st-drink.manual .slot.empty .item { opacity: .35; }
 
 /* drag & drop */
-.ghost { position: absolute; left: 0; top: 0; width: 80px; height: 80px; z-index: 60; pointer-events: none; filter: drop-shadow(0 12px 8px rgba(0,0,0,.35)); transform-origin: 50% 50%; }
+.dragghost { position: absolute; left: 0; top: 0; width: 80px; height: 80px; z-index: 60; pointer-events: none; filter: drop-shadow(0 12px 8px rgba(0,0,0,.35)); transform-origin: 50% 50%; }
 .lifted .item { opacity: .35; }
 #scr-game.dragging .seat { pointer-events: auto; }
 .droptarget.seat .bubble { box-shadow: 0 0 0 5px #3cbf6a, 0 10px 22px -8px rgba(0,0,0,.45); transform: translateX(-50%) scale(1.06); }
@@ -611,3 +611,12 @@ svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .newstuff { padding: 4px 8px; }
 .boosters { margin-top: 6px; }
 .card .btns { margin-top: 10px; }
+/* bugfix pass */
+.cust.t-kid { top: 60px; }
+.garland { top: 44px; z-index: 0; }
+.menuboard { z-index: 1; }
+button.pile::after { inset: 4px 0 0; border-radius: 40%; box-shadow: 0 0 14px 2px rgba(255,210,60,.45); }
+.xclose { position: absolute; right: 12px; top: 12px; width: 40px; height: 40px; border-radius: 50%; background: #f1e4d2; font-size: 20px; font-weight: 700; color: #6b4128; box-shadow: 0 3px 0 rgba(0,0,0,.15); }
+.bld.locked .bart { filter: grayscale(.85) brightness(.9) drop-shadow(0 10px 8px rgba(0,0,0,.25)); }
+.bld.locked::after { content: '🔒'; position: absolute; left: 50%; top: 110px; transform: translateX(-50%); font-size: 40px; filter: drop-shadow(0 3px 4px rgba(0,0,0,.4)); }
+.hint { top: 254px; font-size: 17px; padding: 5px 16px; }

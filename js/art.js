@@ -461,7 +461,7 @@ export function warmer(w = 112, h = 62) {
 // steel pan sunk into the counter, filled with a pile of the ingredient
 export function binPan(inner) {
   return `<svg ${NS} viewBox="0 0 80 74" class="pan"><rect x="1" y="1" width="78" height="72" rx="12" fill="#c8d0d7" stroke="#6c7782" stroke-width="2"/><rect x="7" y="7" width="66" height="58" rx="8" fill="#7d8992"/><rect x="9" y="9" width="62" height="10" rx="5" fill="#5f6a72" opacity=".6"/></svg>
-    <div class="pile"><div style="left:2%;top:22%;transform:rotate(-12deg)">${inner}</div><div style="left:34%;top:26%;transform:rotate(10deg)">${inner}</div><div style="left:16%;top:2%">${inner}</div></div>`;
+    <div class="ipile"><div style="left:2%;top:22%;transform:rotate(-12deg)">${inner}</div><div style="left:34%;top:26%;transform:rotate(10deg)">${inner}</div><div style="left:16%;top:2%">${inner}</div></div>`;
 }
 
 export const EXTRA_DEFS = `<svg ${NS} width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -505,7 +505,7 @@ export function building(r, food, locked, snow) {
     ${snow ? '<path d="M8 96 Q60 86 120 92 Q180 86 232 96 L232 102 L8 102 Z" fill="#fff"/>' : ''}
     <rect x="70" y="40" width="100" height="60" rx="14" fill="${acc}" stroke="#fff" stroke-width="5"/>
     <g transform="translate(74 10) scale(.92)">${food}</g>
-    ${locked ? '<rect x="0" y="0" width="240" height="260" fill="rgba(40,40,50,.45)"/>' : ''}
+    
   </svg>`;
 }
 export function wheel(segs) {
@@ -516,7 +516,7 @@ export function wheel(segs) {
     const p = (a) => `${100 + 92 * Math.cos(a)} ${100 + 92 * Math.sin(a)}`;
     s += `<path d="M100 100 L${p(a0)} A92 92 0 0 1 ${p(a1)} Z" fill="${cols[i % cols.length]}" stroke="#fff" stroke-width="3"/>`;
     const am = (a0 + a1) / 2;
-    s += `<g transform="translate(${100 + 62 * Math.cos(am)} ${100 + 62 * Math.sin(am)}) rotate(${(am * 180) / Math.PI + 90})"><text text-anchor="middle" y="6" font-family="Fredoka, sans-serif" font-weight="700" font-size="17" fill="#3b2416">${g[0]}</text><text text-anchor="middle" y="24" font-size="14">${g[1] === 'gems' ? '💎' : '🪙'}</text></g>`;
+    s += `<g transform="translate(${100 + 62 * Math.cos(am)} ${100 + 62 * Math.sin(am)}) rotate(${(am * 180) / Math.PI + 90})"><text text-anchor="middle" y="6" font-family="Fredoka, sans-serif" font-weight="700" font-size="17" fill="#3b2416">${g[0]}</text><text text-anchor="middle" y="22" font-family="Fredoka, sans-serif" font-weight="600" font-size="10" fill="#3b2416">${g[1] === 'gems' ? 'GEMS' : 'COINS'}</text></g>`;
   });
   return svg(`<circle cx="100" cy="100" r="98" fill="#4a2c1a"/>${s}<circle cx="100" cy="100" r="16" fill="#ffd23c" stroke="#fff" stroke-width="4"/>`, '0 0 200 200');
 }

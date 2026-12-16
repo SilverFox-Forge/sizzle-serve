@@ -89,6 +89,25 @@ function closeModal() {
   const cb = m._onClose; m._onClose = null;
   cb && cb();
 }
+// Popups scroll by dragging (native touch scrolling is blocked so the game never rubber-bands, and
+// native scrolling would go the wrong way when the stage is rotated).
+let CS = null;
+document.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest?.('.modal .card');
+  if (!card || card.scrollHeight <= card.clientHeight + 2 || e.target.closest('textarea')) return;
+  CS = { card, y: toStage(e.clientX, e.clientY).y, top: card.scrollTop, moved: false };
+}, true);
+addEventListener('pointermove', (e) => {
+  if (!CS) return;
+  const dy = toStage(e.clientX, e.clientY).y - CS.y;
+  if (Math.abs(dy) > 6) CS.moved = true;
+  if (CS.moved) CS.card.scrollTop = CS.top - dy;
+});
+addEventListener('pointerup', () => {
+  if (CS?.moved) { const c = CS.card; c._dragged = true; setTimeout(() => { c._dragged = false; }, 40); }
+  CS = null;
+});
+
 function bind(root, map) {
   root.querySelectorAll('[data-go]').forEach((el) => {
     el.addEventListener('click', (e) => { e.stopPropagation(); if (root._dragged) return; sfx.tap(); map[el.dataset.go]?.(el, e); });
@@ -557,7 +576,7 @@ addEventListener('pointermove', (e) => {
   if (!D.dragging && Math.hypot(p.x - D.x, p.y - D.y) > 12) {
     D.dragging = true;
     const art = $('.item', D.b)?.innerHTML || '';
-    D.ghost = h(`<div class="ghost">${art}</div>`);
+    D.ghost = h(`<div class="dragghost">${art}</div>`);
     G.el.append(D.ghost);
     G.el.classList.add('dragging');
     D.b.classList.add('lifted');
@@ -948,7 +967,7 @@ function openWheel() {
     <h2>🎡 Lucky Wheel</h2>
     <p>${avail ? 'One free spin every day!' : 'Come back tomorrow for another free spin.'}</p>
     <div class="wheelbox"><div class="wptr">▼</div><div class="wheel">${wheelArt(WHEEL)}</div></div>
-    <div class="btns"><button class="btn green" data-go="spin" ${avail ? '' : 'disabled'}>Spin!</button><button class="btn ghost small" data-go="close">Close</button></div>`);
+    <div class="btns"><button class="btn green" data-go="spin" ${avail ? '' : 'disabled'}>Spin!</button></div><button class="xclose" data-go="close">✕</button>`);
   bind(card, {
     close: closeModal,
     spin: (b) => {
@@ -1121,5 +1140,12 @@ if (dev) {
 } else if (!scr) checkDaily();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !params.has('nosw')) {
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // A new version took over: reload once so every file comes from the same version (never mid-level).
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || window.__reloaded) return;
+    const go = () => { window.__reloaded = true; location.reload(); };
+    if (current !== 'game') go(); else document.addEventListener('visibilitychange', () => document.hidden && go(), { once: true });
+  });
 }

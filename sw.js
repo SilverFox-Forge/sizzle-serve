@@ -1,5 +1,6 @@
-// Offline support: cache everything, serve from cache, refresh in the background.
-const VERSION = 'sns-v4';
+// Offline support. Online: always load fresh files (so an update never mixes old and new code).
+// Offline or very slow network: fall back to the cached copy.
+const VERSION = 'sns-v5';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/core.js', 'js/data.js', 'js/save.js', 'js/audio.js', 'js/art.js', 'js/art2.js', 'js/people.js',
@@ -7,7 +8,7 @@ const CORE = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -17,19 +18,22 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+const timeout = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms));
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
-  e.respondWith(
-    caches.open(VERSION).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
-      const net = fetch(req).then((res) => {
-        if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
-        return res;
-      }).catch(() => null);
-      if (hit) { e.waitUntil(net); return hit; }
-      const res = await net;
-      return res || (req.mode === 'navigate' ? cache.match('index.html') : Response.error());
-    })
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    try {
+      const res = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(4000)]);
+      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+      return res;
+    } catch {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      if (req.mode === 'navigate') return (await cache.match('index.html')) || Response.error();
+      return Response.error();
+    }
+  })());
 });

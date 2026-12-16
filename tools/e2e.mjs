@@ -13,6 +13,9 @@ let drags = 0;
 const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const prof = mkdtempSync(join(tmpdir(), 'sns-e2e-'));
 const proc = spawn(CH, ['--headless=new', '--remote-debugging-port=9333', '--user-data-dir=' + prof, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { proc.kill(); } catch {} process.exit(1); });
+process.on('exit', () => { try { proc.kill(); } catch {} });
+const maxIter = Number(process.argv.find((a) => a.startsWith('--max='))?.split('=')[1] || 900);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws, id = 0; const pending = new Map(); const errors = [];
 async function connect() {
@@ -50,7 +53,7 @@ try {
   await wait(3500);
   await shot('e2e-start' + (portrait ? '-p' : ''));
   let taps = 0, shotMid = false;
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < maxIter; i++) {
     const st = await ev(`(() => { const m = document.querySelector('#modal'); if (!m.classList.contains('hidden')) return {done: true, text: m.innerText.slice(0, 200)};
       const p = document.querySelector('.pointer'); if (!p || p.classList.contains('hidden')) return {};
       const t = document.querySelector('#scr-game ' + p.dataset.target); if (!t) return {}; const r = t.getBoundingClientRect(); let to = null; if (t.classList.contains('match') && !t.classList.contains('bakeme')) { const s = [...document.querySelectorAll('#scr-game .seat')].find((s) => s.querySelector('.bubble') && s.querySelector('.bubble').style.display !== 'none'); if (s) { const q = s.querySelector('.bubble').getBoundingClientRect(); to = { x: q.left + q.width / 2, y: q.top + q.height / 2 }; } } return { to, x: r.left + r.width / 2, y: r.top + r.height / 2, hint: document.querySelector('.hint').textContent }; })()`);
@@ -60,7 +63,9 @@ try {
     if (st.x != null) { if (dragMode && st.to) { await drag(st.x, st.y, st.to.x, st.to.y); drags++; } else await tap(st.x, st.y); taps++; if (taps === 6 && !shotMid) { shotMid = true; await shot('e2e-mid' + (portrait ? '-p' : '')); console.log('hint at tap 6:', st.hint); } }
     await wait(450);
   }
-  await wait(1500);
+  await wait(2500);
+  { const p = await ev("(() => { const b = document.querySelector('#modal [data-go=next]') || document.querySelector('#modal [data-go=menu]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, go: b.dataset.go }; })()"); if (p) { await tap(p.x, p.y); await wait(800); console.log('afterNext', p.go, '→', await ev("document.querySelector('.screen.on').id + ' ' + (document.querySelector('#modal').classList.contains('hidden') ? '' : document.querySelector('#modal h2').textContent)")); } }
+  await wait(500);
   await shot('e2e-end' + (portrait ? '-p' : ''));
   console.log('drops:', JSON.stringify(await ev('window.__drops'))); console.log('taps:', taps, 'drags:', drags, 'errors:', errors.length ? errors : 'none');
 } finally { proc.kill(); }
