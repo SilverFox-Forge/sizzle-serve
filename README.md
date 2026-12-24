@@ -2,7 +2,7 @@
 
 A fast cooking and serving game for phones, with hand-drawn cartoon art (all original SVG, no image files). Run four restaurants, keep customers happy, chain combos and upgrade your kitchens.
 
-**Play:** https://samuelxhixho.github.io/sizzle-serve/
+**Play:** https://silverfox-forge.github.io/sizzle-serve/
 
 ## Restaurants
 | | Restaurant | Food |
